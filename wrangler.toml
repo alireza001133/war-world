@@ -1,0 +1,11 @@
+name = "war-world"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+[assets]
+directory = "public"
+[[durable_objects.bindings]]
+name = "WORLD"
+class_name = "World"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["World"]
