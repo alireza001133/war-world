@@ -31,14 +31,3 @@ npm run dev
 npm run deploy
 ```
 برای انتشار با Wrangler، اتصال D1 باید در تنظیمات Worker نیز به نام `DB` تعریف شده باشد. شناسه دیتابیس را حدس نزنید؛ از binding موجود در داشبورد استفاده کنید.
-
-
-## نسخه عیب‌یابی ورود
-در این نسخه، خطاهای مرحله ورود با برچسب جداگانه در Worker Logs ثبت می‌شوند:
-- `AUTH_STAGE_MISSIONS_ERROR`
-- `AUTH_STAGE_ALARM_ERROR`
-- `AUTH_STAGE_SAVE_ERROR`
-- `WORLD_MESSAGE_ERROR`
-
-مسیر `/health` نیز فقط وجود Bindingهای `WORLD`، `ASSETS` و `DB` را گزارش می‌کند و هیچ راز یا کلیدی را نمایش نمی‌دهد.
-این تغییرات داده‌های ذخیره‌شده Durable Object را حذف یا بازنشانی نمی‌کنند.

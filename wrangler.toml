@@ -14,3 +14,7 @@ class_name = "World"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["World"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "war-world-db"
