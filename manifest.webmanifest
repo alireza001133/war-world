@@ -1,0 +1,11 @@
+{
+  "name": "WAR WORLD — جنگ دنیاها",
+  "short_name": "WAR WORLD",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08111d",
+  "theme_color": "#0a1421",
+  "description": "بازی استراتژیک آنلاین مدیریت کشور، اقتصاد و دیپلماسی"
+}
