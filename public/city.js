@@ -68,7 +68,7 @@
     cam.left=-z*a;cam.right=z*a;cam.top=z;cam.bottom=-z;cam.updateProjectionMatrix();
     cam.position.set(look.x+Math.cos(ang)*60,55,look.z+Math.sin(ang)*60);cam.lookAt(look);R.setSize(w,h,false);}
   const info=document.createElement('div');
-  info.style.cssText='position:absolute;top:8px;right:8px;left:8px;display:none;direction:rtl;background:#111f30ee;border:1px solid #e9b85c;border-radius:10px;padding:8px;color:#fff';
+  info.style.cssText='position:absolute;bottom:8px;right:8px;left:8px;z-index:40;display:none;direction:rtl;background:#111f30ee;border:1px solid #e9b85c;border-radius:10px;padding:8px;color:#fff';
   const turn=document.createElement('button');turn.textContent='⟳';turn.style.cssText='position:absolute;left:8px;bottom:40px;font-size:22px;padding:6px 12px';
   turn.onclick=()=>{ang+=Math.PI/2;place();};wrap.append(info,turn);
   const pts=new Map();let moved=0,pinch=0;const ray=new T.Raycaster(),el=R.domElement;

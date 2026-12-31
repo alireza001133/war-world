@@ -33,7 +33,8 @@
   function add(f) {
     const a = center(f.from), b = center(f.cc); if (!a || !b) return;
     const dx=b[0]-a[0], dy=b[1]-a[1], lift = {missile:.45,fighter:.25,bomber:.2,ship:.15}[f.k] || .04;
-    const c = [(a[0]+b[0])/2 + (dx<0?-dy:dy)*lift, (a[1]+b[1])/2 - Math.abs(dx)*lift];
+    const c = [(a[0]+b[0])/2, Math.max(10, Math.min(a[1],b[1]) - Math.hypot(dx,dy)*lift)];
+    g.raise();
     const root = g.append('g');
     const path = root.append('path').attr('d',`M${a}Q${c} ${b}`).attr('fill','none')
       .attr('stroke', f.from===S.me.cc?'#e9b85c':'#e46d72').attr('stroke-dasharray','5 5').attr('vector-effect','non-scaling-stroke');
