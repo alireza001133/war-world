@@ -70,7 +70,7 @@ function debit(c,cost){for(const [r,v] of Object.entries(cost))if((c[r]||0)<v)re
 function credit(c,cost){for(const [r,v] of Object.entries(cost))c[r]=(c[r]||0)+v;}
 function makeNews(s,text,type='world'){s.news.unshift({id:crypto.randomUUID(),text,type,at:now()});s.news=s.news.slice(0,80);}
 function responseError(ws,msg){try{ws.send(JSON.stringify({t:'err',m:msg}));}catch{}}
-async function passwordHash(pass,salt){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:150000},key,256);return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+async function passwordHash(pass,salt){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(salt),iterations:100000},key,256);return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 
 export default {async fetch(req,env){const url=new URL(req.url);if(url.pathname==='/health')return Response.json({ok:true,version:VERSION,service:'WAR WORLD'});const m=url.pathname.match(/^\/ws\/([1-3])$/);if(m)return env.WORLD.get(env.WORLD.idFromName(m[1])).fetch(req);if(url.pathname==='/')return env.ASSETS?.fetch(req)||new Response('WAR WORLD');return new Response('Not found',{status:404});}};
 
