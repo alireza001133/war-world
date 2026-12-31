@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "node --check src/worker.js"
+    "check": "node --check src/worker.js",
+    "d1:create": "wrangler d1 create war-world-db",
+    "d1:migrate:remote": "wrangler d1 migrations apply war-world-db --remote"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
