@@ -75,30 +75,13 @@ async function passwordHash(pass,salt){const key=await crypto.subtle.importKey('
 export default {async fetch(req,env){const url=new URL(req.url);if(url.pathname==='/health')return Response.json({ok:true,version:VERSION,service:'WAR WORLD'});const m=url.pathname.match(/^\/ws\/([1-3])$/);if(m)return env.WORLD.get(env.WORLD.idFromName(m[1])).fetch(req);if(url.pathname==='/')return env.ASSETS?.fetch(req)||new Response('WAR WORLD');return new Response('Not found',{status:404});}};
 
 export class World {
-  constructor(ctx,env){this.ctx=ctx;this.env=env;this.socks=new Map();this.queue=Promise.resolve();this.s=null;ctx.blockConcurrencyWhile(async()=>{this.s=await ctx.storage.get('world')||await ctx.storage.get('s')||(await this.loadD1())||{players:{},countries:{},flights:[],news:[],chat:[],market:[],alliances:{},messages:[],missions:{},reports:[],nextId:1000,prices:{gold:1,oil:3,food:.5},season:{number:1,startedAt:now()}};this.s.players||={};this.s.countries||={};this.s.flights||=[];this.s.news||=[];this.s.chat||=[];this.s.market||=[];this.s.alliances||={};this.s.messages||=[];this.s.missions||={};this.s.reports||=[];this.s.prices||={gold:1,oil:3,food:.5};this.s.season||={number:1,startedAt:now()};this.s.nextId||=1000;for(const [code,bot] of Object.entries(this.s.bots||{})){if(COUNTRY_RE.test(code)&&!this.s.countries[code])this.s.countries[code]={...blankCountry(code),...bot,code,isBot:true,owner:null};}});}
-  async loadD1(){
-    try{
-      if(!this.env.DB)return null;
-      const row=await this.env.DB.prepare('SELECT state_json FROM world_state WHERE world_id = ?').bind(this.ctx.id.toString()).first();
-      if(!row?.state_json)return null;
-      const state=JSON.parse(row.state_json);
-      return state&&typeof state==='object'?state:null;
-    }catch(error){console.error('D1_LOAD_ERROR',error);return null;}
-  }
+  constructor(ctx,env){this.ctx=ctx;this.env=env;this.socks=new Map();this.queue=Promise.resolve();this.s=null;ctx.blockConcurrencyWhile(async()=>{this.s=await ctx.storage.get('world')||await ctx.storage.get('s')||{players:{},countries:{},flights:[],news:[],chat:[],market:[],alliances:{},messages:[],missions:{},reports:[],nextId:1000,prices:{gold:1,oil:3,food:.5},season:{number:1,startedAt:now()}};this.s.players||={};this.s.countries||={};this.s.flights||=[];this.s.news||=[];this.s.chat||=[];this.s.market||=[];this.s.alliances||={};this.s.messages||=[];this.s.missions||={};this.s.reports||=[];this.s.prices||={gold:1,oil:3,food:.5};this.s.season||={number:1,startedAt:now()};this.s.nextId||=1000;for(const [code,bot] of Object.entries(this.s.bots||{})){if(COUNTRY_RE.test(code)&&!this.s.countries[code])this.s.countries[code]={...blankCountry(code),...bot,code,isBot:true,owner:null};}});}
   async fetch(req){if(req.headers.get('Upgrade')!=='websocket')return new Response('WebSocket required',{status:426});const pair=new WebSocketPair(),client=pair[0],server=pair[1];server.accept();this.socks.set(server,{key:null,lastChat:0,admin:false});server.addEventListener('message',e=>{this.queue=this.queue.then(()=>this.message(server,e.data)).catch(err=>{console.error('WORLD_MESSAGE_ERROR',err?.stack||err);responseError(server,'خطای داخلی؛ دوباره تلاش کن');});});server.addEventListener('close',()=>this.socks.delete(server));server.addEventListener('error',()=>this.socks.delete(server));return new Response(null,{status:101,webSocket:client});}
   getPlayer(ws){const c=this.socks.get(ws);return c?.key?this.s.players[c.key]:null;}
   country(code){return this.s.countries[code]||null;}
   worldView(){return Object.values(this.s.countries).map(c=>({code:c.code,name:c.name,owner:c.owner,ownerName:c.owner?(this.s.players[c.owner]?.name||c.owner):null,bot:c.isBot,population:c.population,satisfaction:c.satisfaction,alliance:c.alliance,power:Math.round(armyPower(c)),gold:Math.floor(c.gold),oil:Math.floor(c.oil),food:Math.floor(c.food)}));}
   snapshot(ws){const conn=this.socks.get(ws),p=this.getPlayer(ws);if(!p)return;const c=this.country(p.cc);tick(c);const state={t:'state',version:VERSION,me:{...safePlayer(p),token:p.token},country:c,world:this.worldView(),flights:this.s.flights,news:this.s.news.slice(0,30),chat:this.s.chat.slice(-60),market:this.s.market.slice(-60),alliances:this.s.alliances,prices:this.s.prices,now:now(),missions:this.s.missions[p.cc]||[],inbox:this.s.messages.filter(m=>m.to===p.cc).slice(-40),nextRewardAt:(p.rewardAt||0)+3*60*60*1000,...(conn?.admin?{reports:this.s.reports}:{}),season:this.s.season,online:[...this.socks.values()].filter(x=>x.key).length};try{ws.send(JSON.stringify(state));}catch{this.socks.delete(ws);}}
-  async save(broadcast=true){
-    await this.ctx.storage.put('world',this.s);
-    if(this.env.DB){
-      try{
-        await this.env.DB.prepare('INSERT INTO world_state (world_id, state_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(world_id) DO UPDATE SET state_json=excluded.state_json, updated_at=excluded.updated_at')
-          .bind(this.ctx.id.toString(),JSON.stringify(this.s),now()).run();
-      }catch(error){console.error('D1_SAVE_ERROR',error);}
-    }
-    if(broadcast)for(const ws of this.socks.keys())this.snapshot(ws);}
+  async save(broadcast=true){await this.ctx.storage.put('world',this.s);if(broadcast)for(const ws of this.socks.keys())this.snapshot(ws);}
   async initCountries(list){if(!Array.isArray(list))return;for(const item of list.slice(0,260)){const code=String(item?.code||'');if(!COUNTRY_RE.test(code)||code==='010')continue;if(!this.s.countries[code])this.s.countries[code]=blankCountry(code,String(item.name||'کشور ربات').slice(0,48));}}
   async message(ws,raw){if(typeof raw!=='string'||raw.length>12000)return responseError(ws,'درخواست بیش از حد بزرگ است');let d;try{d=JSON.parse(raw);}catch{return responseError(ws,'فرمت درخواست نامعتبر است');}const conn=this.socks.get(ws);if(!conn)return;
     if(d.t==='auth'){
@@ -106,7 +89,31 @@ export class World {
       let p=this.s.players[key];
       if(p){if(p.banned)return responseError(ws,'این حساب مسدود شده است');if(!(d.token&&d.token===p.token)){let valid=false;if(p.passHash)valid=(await passwordHash(pass,p.salt))===p.passHash;else if(p.hash){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(p.salt),iterations:100000},key,256);const legacy=[...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');valid=legacy===p.hash;if(valid){p.passHash=await passwordHash(pass,p.salt);delete p.hash;}}if(!valid)return responseError(ws,'نام کاربری یا رمز اشتباه است');}if(!this.s.countries[p.cc]){const old=blankCountry(p.cc,p.name);for(const r of ['gold','oil','food'])if(Number.isFinite(p[r]))old[r]=p[r];old.buildings={farm:p.farm||1,rig:p.rig||1,mine:1,factory:p.fac||1,warehouse:1,power:1,defense:p.ad||1,government:1};old.units={soldier:p.soldier||0,tank:0,fighter:0,ship:0,bomber:0,missile:p.missile||0,shield:0};old.owner=key;old.isBot=false;this.s.countries[p.cc]=old;}}
       else{if(pass.length<8)return responseError(ws,'رمز عبور باید حداقل ۸ نویسه باشد');const code=String(d.cc||'');if(!COUNTRY_RE.test(code)||code==='010')return responseError(ws,'کشور معتبری انتخاب کن');const country=this.country(code);if(!country||country.owner)return responseError(ws,'این کشور در دسترس نیست؛ کشور دیگری انتخاب کن');const salt=crypto.randomUUID();p=this.s.players[key]={id:++this.s.nextId,name,cc:code,salt,passHash:await passwordHash(pass,salt),token:'',createdAt:now(),lastSeen:now(),premium:false,mutedUntil:0,blocked:[]};country.owner=key;country.isBot=false;country.name=String(d.countryName||country.name).slice(0,48);makeNews(this.s,`${name} کنترل ${country.name} را به دست گرفت`,'diplomacy');}
-      p.token=crypto.randomUUID();p.lastSeen=now();conn.key=key;await this.updateMissions(this.country(p.cc));await this.ctx.storage.setAlarm(now()+60000);return this.save();
+      p.token=crypto.randomUUID();p.lastSeen=now();conn.key=key;
+      // D1 account mirror: create its table lazily and never block gameplay if D1 is temporarily unavailable.
+      if(this.env.DB){
+        try{
+          await this.env.DB.prepare(`CREATE TABLE IF NOT EXISTS ww_accounts (
+            username_key TEXT PRIMARY KEY,
+            username TEXT NOT NULL,
+            country_code TEXT NOT NULL,
+            password_salt TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            last_seen INTEGER NOT NULL
+          )`).run();
+          await this.env.DB.prepare(`INSERT INTO ww_accounts
+            (username_key,username,country_code,password_salt,password_hash,created_at,last_seen)
+            VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(username_key) DO UPDATE SET
+              country_code=excluded.country_code,
+              password_salt=excluded.password_salt,
+              password_hash=excluded.password_hash,
+              last_seen=excluded.last_seen`)
+            .bind(key,p.name,p.cc,p.salt,p.passHash||'',p.createdAt||now(),p.lastSeen).run();
+        }catch(err){console.error('D1_ACCOUNT_MIRROR_ERROR',err?.stack||err);}
+      }
+      await this.updateMissions(this.country(p.cc));await this.ctx.storage.setAlarm(now()+60000);return this.save();
     }
     if(d.t==='countries'){await this.initCountries(d.items);return this.save(false);}
     const p=this.getPlayer(ws);if(!p)return responseError(ws,'ابتدا وارد حساب شو');p.lastSeen=now();const c=this.country(p.cc);tick(c);const n=Math.floor(num(d.n,1));
