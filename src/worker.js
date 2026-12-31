@@ -75,13 +75,30 @@ async function passwordHash(pass,salt){const key=await crypto.subtle.importKey('
 export default {async fetch(req,env){const url=new URL(req.url);if(url.pathname==='/health')return Response.json({ok:true,version:VERSION,service:'WAR WORLD'});const m=url.pathname.match(/^\/ws\/([1-3])$/);if(m)return env.WORLD.get(env.WORLD.idFromName(m[1])).fetch(req);if(url.pathname==='/')return env.ASSETS?.fetch(req)||new Response('WAR WORLD');return new Response('Not found',{status:404});}};
 
 export class World {
-  constructor(ctx,env){this.ctx=ctx;this.env=env;this.socks=new Map();this.queue=Promise.resolve();this.s=null;ctx.blockConcurrencyWhile(async()=>{this.s=await ctx.storage.get('world')||await ctx.storage.get('s')||{players:{},countries:{},flights:[],news:[],chat:[],market:[],alliances:{},messages:[],missions:{},reports:[],nextId:1000,prices:{gold:1,oil:3,food:.5},season:{number:1,startedAt:now()}};this.s.players||={};this.s.countries||={};this.s.flights||=[];this.s.news||=[];this.s.chat||=[];this.s.market||=[];this.s.alliances||={};this.s.messages||=[];this.s.missions||={};this.s.reports||=[];this.s.prices||={gold:1,oil:3,food:.5};this.s.season||={number:1,startedAt:now()};this.s.nextId||=1000;for(const [code,bot] of Object.entries(this.s.bots||{})){if(COUNTRY_RE.test(code)&&!this.s.countries[code])this.s.countries[code]={...blankCountry(code),...bot,code,isBot:true,owner:null};}});}
+  constructor(ctx,env){this.ctx=ctx;this.env=env;this.socks=new Map();this.queue=Promise.resolve();this.s=null;ctx.blockConcurrencyWhile(async()=>{this.s=await ctx.storage.get('world')||await ctx.storage.get('s')||(await this.loadD1())||{players:{},countries:{},flights:[],news:[],chat:[],market:[],alliances:{},messages:[],missions:{},reports:[],nextId:1000,prices:{gold:1,oil:3,food:.5},season:{number:1,startedAt:now()}};this.s.players||={};this.s.countries||={};this.s.flights||=[];this.s.news||=[];this.s.chat||=[];this.s.market||=[];this.s.alliances||={};this.s.messages||=[];this.s.missions||={};this.s.reports||=[];this.s.prices||={gold:1,oil:3,food:.5};this.s.season||={number:1,startedAt:now()};this.s.nextId||=1000;for(const [code,bot] of Object.entries(this.s.bots||{})){if(COUNTRY_RE.test(code)&&!this.s.countries[code])this.s.countries[code]={...blankCountry(code),...bot,code,isBot:true,owner:null};}});}
+  async loadD1(){
+    try{
+      if(!this.env.DB)return null;
+      const row=await this.env.DB.prepare('SELECT state_json FROM world_state WHERE world_id = ?').bind(this.ctx.id.toString()).first();
+      if(!row?.state_json)return null;
+      const state=JSON.parse(row.state_json);
+      return state&&typeof state==='object'?state:null;
+    }catch(error){console.error('D1_LOAD_ERROR',error);return null;}
+  }
   async fetch(req){if(req.headers.get('Upgrade')!=='websocket')return new Response('WebSocket required',{status:426});const pair=new WebSocketPair(),client=pair[0],server=pair[1];server.accept();this.socks.set(server,{key:null,lastChat:0,admin:false});server.addEventListener('message',e=>{this.queue=this.queue.then(()=>this.message(server,e.data)).catch(err=>{console.error('WORLD_MESSAGE_ERROR',err?.stack||err);responseError(server,'خطای داخلی؛ دوباره تلاش کن');});});server.addEventListener('close',()=>this.socks.delete(server));server.addEventListener('error',()=>this.socks.delete(server));return new Response(null,{status:101,webSocket:client});}
   getPlayer(ws){const c=this.socks.get(ws);return c?.key?this.s.players[c.key]:null;}
   country(code){return this.s.countries[code]||null;}
   worldView(){return Object.values(this.s.countries).map(c=>({code:c.code,name:c.name,owner:c.owner,ownerName:c.owner?(this.s.players[c.owner]?.name||c.owner):null,bot:c.isBot,population:c.population,satisfaction:c.satisfaction,alliance:c.alliance,power:Math.round(armyPower(c)),gold:Math.floor(c.gold),oil:Math.floor(c.oil),food:Math.floor(c.food)}));}
   snapshot(ws){const conn=this.socks.get(ws),p=this.getPlayer(ws);if(!p)return;const c=this.country(p.cc);tick(c);const state={t:'state',version:VERSION,me:{...safePlayer(p),token:p.token},country:c,world:this.worldView(),flights:this.s.flights,news:this.s.news.slice(0,30),chat:this.s.chat.slice(-60),market:this.s.market.slice(-60),alliances:this.s.alliances,prices:this.s.prices,now:now(),missions:this.s.missions[p.cc]||[],inbox:this.s.messages.filter(m=>m.to===p.cc).slice(-40),nextRewardAt:(p.rewardAt||0)+3*60*60*1000,...(conn?.admin?{reports:this.s.reports}:{}),season:this.s.season,online:[...this.socks.values()].filter(x=>x.key).length};try{ws.send(JSON.stringify(state));}catch{this.socks.delete(ws);}}
-  async save(broadcast=true){await this.ctx.storage.put('world',this.s);if(broadcast)for(const ws of this.socks.keys())this.snapshot(ws);}
+  async save(broadcast=true){
+    await this.ctx.storage.put('world',this.s);
+    if(this.env.DB){
+      try{
+        await this.env.DB.prepare('INSERT INTO world_state (world_id, state_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(world_id) DO UPDATE SET state_json=excluded.state_json, updated_at=excluded.updated_at')
+          .bind(this.ctx.id.toString(),JSON.stringify(this.s),now()).run();
+      }catch(error){console.error('D1_SAVE_ERROR',error);}
+    }
+    if(broadcast)for(const ws of this.socks.keys())this.snapshot(ws);}
   async initCountries(list){if(!Array.isArray(list))return;for(const item of list.slice(0,260)){const code=String(item?.code||'');if(!COUNTRY_RE.test(code)||code==='010')continue;if(!this.s.countries[code])this.s.countries[code]=blankCountry(code,String(item.name||'کشور ربات').slice(0,48));}}
   async message(ws,raw){if(typeof raw!=='string'||raw.length>12000)return responseError(ws,'درخواست بیش از حد بزرگ است');let d;try{d=JSON.parse(raw);}catch{return responseError(ws,'فرمت درخواست نامعتبر است');}const conn=this.socks.get(ws);if(!conn)return;
     if(d.t==='auth'){
