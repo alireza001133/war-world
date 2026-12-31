@@ -1,0 +1,6 @@
+# نمونه؛ این بخش را با شناسه واقعی D1 خودتان در wrangler.toml ادغام کنید.
+# نام binding باید دقیقاً DB باشد.
+[[d1_databases]]
+binding = "DB"
+database_name = "YOUR_EXISTING_D1_DATABASE_NAME"
+database_id = "YOUR_EXISTING_D1_DATABASE_ID"
