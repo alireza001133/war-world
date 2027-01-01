@@ -70,7 +70,7 @@ function draw(){
       if(wide<130){if(list.length)icon(mid,SPR.government,list.length,()=>home(c.code))}
       else{const cols=Math.ceil(Math.sqrt(list.length||1));list.forEach((x,i)=>{const p=x.p?projection(x.p):[mid[0]+(i%cols-(cols-1)/2)*46*u,mid[1]+(Math.floor(i/cols)-(cols-1)/2)*60*u];
         if(x.k==='defense'&&x.p&&mine){const e=projection([x.p[0],x.p[1]+2+x.l*.3]);el('circle',{cx:p[0],cy:p[1],r:Math.hypot(e[0]-p[0],e[1]-p[1]),fill:'#4aa8ff22',stroke:'#4aa8ff','stroke-width':u}).style('pointer-events','none')}
-        icon(p,SP(x.k),x.l,()=>tap(c,x,mine));if(wide>260)label(p[0],p[1]+32*u,N[x.k],11)})}
+        icon(p,SP(x.k),x.l,()=>tap(c,x,mine),30);if(wide>260)label(p[0],p[1]+27*u,N[x.k],10)})}
     }
     if(c.satisfaction<45&&(mine||!c.bot)){const level=c.satisfaction<18?2:c.satisfaction<30?1:0,color=['#ffd23f','#ff8c1a','#ff2d2d'][level],p=wide<130?[mid[0],mid[1]-38*u]:[mid[0]-135*u,mid[1]];
       const ring=el('circle',{cx:p[0],cy:p[1],r:20*u,fill:color+'55',stroke:color,'stroke-width':3*u});el('animate',{attributeName:'r',values:`${18*u};${38*u};${18*u}`,dur:'1.2s',repeatCount:'indefinite'},ring);

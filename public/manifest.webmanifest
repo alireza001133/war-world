@@ -5,6 +5,7 @@
   "dir": "rtl",
   "start_url": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#08090d",
   "theme_color": "#a91f30",
   "description": "بازی استراتژیک آنلاین مدیریت کشور، اقتصاد و دیپلماسی"

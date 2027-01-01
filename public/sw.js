@@ -1,4 +1,4 @@
-const CACHE='war-world-shell-v4';
+const CACHE='war-world-shell-v11';
 const SHELL=['/','/manifest.webmanifest'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));
