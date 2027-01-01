@@ -1,4 +1,4 @@
-const VERSION = '2.7.0';
+const VERSION = '2.8.0';
 const COUNTRY_RE = /^\d{3}$/;
 const NAME_RE = /^[\p{L}\p{N}_ -]{3,20}$/u;
 const BUILDINGS = {
@@ -81,7 +81,7 @@ export class World {
   async fetch(req){if(req.headers.get('Upgrade')!=='websocket')return new Response('WebSocket required',{status:426});const pair=new WebSocketPair(),client=pair[0],server=pair[1];server.accept();this.socks.set(server,{key:null,lastChat:0,admin:false});server.addEventListener('message',e=>{this.queue=this.queue.then(()=>this.message(server,e.data)).catch(err=>{console.error('WORLD_MESSAGE_ERROR',err?.stack||err);responseError(server,'خطای داخلی؛ دوباره تلاش کن');});});server.addEventListener('close',()=>this.socks.delete(server));server.addEventListener('error',()=>this.socks.delete(server));return new Response(null,{status:101,webSocket:client});}
   getPlayer(ws){const c=this.socks.get(ws);return c?.key?this.s.players[c.key]:null;}
   country(code){return this.s.countries[code]||null;}
-  worldView(){return Object.values(this.s.countries).map(c=>({code:c.code,name:c.name,owner:c.owner,ownerName:c.owner?(this.s.players[c.owner]?.name||c.owner):null,bot:c.isBot,population:c.population,satisfaction:c.satisfaction,alliance:c.alliance,power:Math.round(armyPower(c)),gold:Math.floor(c.gold),oil:Math.floor(c.oil),food:Math.floor(c.food)}));}
+  worldView(){return Object.values(this.s.countries).map(c=>({code:c.code,name:c.name,owner:c.owner,ownerName:c.owner?(this.s.players[c.owner]?.name||c.owner):null,bot:c.isBot,b:c.buildings,d:c.damage,population:c.population,satisfaction:c.satisfaction,alliance:c.alliance,power:Math.round(armyPower(c)),gold:Math.floor(c.gold),oil:Math.floor(c.oil),food:Math.floor(c.food)}));}
   snapshot(ws){const conn=this.socks.get(ws),p=this.getPlayer(ws);if(!p)return;const c=this.country(p.cc);tick(c);const state={t:'state',version:VERSION,me:{...safePlayer(p),token:p.token},country:c,world:this.worldView(),flights:this.s.flights,news:this.s.news.slice(0,30),chat:this.s.chat.slice(-60),market:this.s.market.slice(-60),alliances:this.s.alliances,prices:this.s.prices,ph:this.s.ph,now:now(),missions:this.s.missions[p.cc]||[],inbox:this.s.messages.filter(m=>m.to===p.cc).slice(-40),nextRewardAt:(p.rewardAt||0)+3*60*60*1000,...(conn?.admin?{reports:this.s.reports}:{}),season:this.s.season,online:[...this.socks.values()].filter(x=>x.key).length};try{ws.send(JSON.stringify(state));}catch{this.socks.delete(ws);}}
   async save(broadcast=true){await this.ctx.storage.put('world',this.s);if(broadcast)for(const ws of this.socks.keys())this.snapshot(ws);}
   async initCountries(list){if(!Array.isArray(list))return;for(const item of list.slice(0,260)){const code=String(item?.code||'');if(!COUNTRY_RE.test(code)||code==='010')continue;if(!this.s.countries[code])this.s.countries[code]=blankCountry(code,String(item.name||'کشور ربات').slice(0,48));}}
@@ -123,7 +123,7 @@ export class World {
     }
     if(d.t==='countries'){await this.initCountries(d.items);return this.save(false);}
     const p=this.getPlayer(ws);if(!p)return responseError(ws,'ابتدا وارد حساب شو');p.lastSeen=now();const c=this.country(p.cc);tick(c);const n=Math.floor(num(d.n,1));
-    this.market();
+    this.market();if(!(await this.ctx.storage.getAlarm()))await this.arm();
     if(d.t==='sync')return this.snapshot(ws);
     if(d.t==='build'){
       const k=String(d.k),b=BUILDINGS[k];if(!b)return responseError(ws,'ساختمان نامعتبر است');if((c.buildings[k]||0)>=b.max)return responseError(ws,'به حداکثر سطح این ساختمان رسیده‌ای');if(!debit(c,b.cost))return responseError(ws,'منابع کافی نیست');c.buildings[k]=(c.buildings[k]||0)+1;makeNews(this.s,`${c.name}: ${b.name} جدید ساخته شد`,'economy');
@@ -192,6 +192,10 @@ export class World {
       else if(attackPower>defensePower){const loss=Math.min(defender.units.soldier||0,Math.ceil(f.n*.3));defender.units.soldier-=loss;const loot=Math.min(defender.gold*.12,attackPower*1.5);defender.gold-=loot;attacker.gold+=loot;damage=Math.max(1,Math.floor((attackPower-defensePower)/25));const k='factory';defender.damage[k]=(defender.damage[k]||0)+damage;}
       else{damage=Math.max(1,Math.floor(f.n*.08));attacker.units[f.k]=(attacker.units[f.k]||0)+Math.floor(f.n*.15);}
       makeNews(this.s,`${defender.name}: عملیات ${UNITS[f.k].name} از ${attacker.name} پایان یافت؛ ${intercepted} رهگیری و ${damage} خسارت ثبت شد`,'war');}
+    // ربات‌ها: جنگ بین خودشان و بازسازی
+    const bots=Object.values(this.s.countries).filter(x=>x.isBot);
+    for(let i=0;i<3&&bots.length>1&&this.s.flights.length<8;i++){const a=bots[Math.random()*bots.length|0],t=bots[Math.random()*bots.length|0];if(a===t)continue;const k=['rocket','missile','fighter','tank'][Math.random()*4|0];this.s.flights.push({id:crypto.randomUUID(),by:a.code,from:a.code,cc:t.code,k,n:1+(Math.random()*3|0),tk:['factory','farm','power','rig','warehouse'][Math.random()*5|0],start:now(),at:now()+25000+Math.random()*30000});}
+    for(const x of bots)for(const k in x.damage||{})x.damage[k]=Math.max(0,x.damage[k]-2);
     // Persistent AI upkeep and country recovery.
     for(const country of Object.values(this.s.countries)){tick(country);if(country.isBot&&country.gold>1200&&country.buildings.farm<12&&Math.random()<.12){country.gold-=180;country.buildings.farm++;}if(country.isBot&&country.satisfaction<35&&country.tax>8)country.tax=Math.max(8,country.tax-1);if(country.shieldUntil<now())country.shieldUntil=0;}
     await this.arm();await this.ctx.storage.setAlarm(now()+60000);await this.save();
