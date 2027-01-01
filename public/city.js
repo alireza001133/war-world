@@ -15,9 +15,9 @@
   const bg = new T.BoxGeometry(1,1,1), cg = new T.CylinderGeometry(.5,.5,1,14), sg = new T.SphereGeometry(.5,14,8);
   function mesh(p,geo,col,w,h,d,x,y,z){const m=new T.Mesh(geo,M(col));m.scale.set(w,h,d);m.position.set(x,y+h/2,z);m.castShadow=m.receiveShadow=true;p.add(m);return m;}
   const box=(p,c,...a)=>mesh(p,bg,c,...a), cyl=(p,c,...a)=>mesh(p,cg,c,...a), ball=(p,c,...a)=>mesh(p,sg,c,...a);
-  let world = new T.Group(), anim = [], sig = '', picks = [];
+  let world = new T.Group(), anim = [], sig = '', picks = [], placing = null;
   scene.add(world);
-  const PLOTS = {government:[0,0],farm:[-14,-14],rig:[14,-14],mine:[-14,14],factory:[14,0],warehouse:[0,14],power:[-14,0],defense:[0,-14]};
+  const PLOTS = {government:[0,0],farm:[-14,-14],rig:[14,-14],mine:[-14,14],factory:[14,0],warehouse:[0,14],power:[-14,0],defense:[0,-14],port:[25,0],silo:[0,24]};
   const FA = {government:'ساختمان دولت',farm:'مزرعه',rig:'دکل نفت',mine:'معدن',factory:'کارخانه نظامی',warehouse:'انبار',power:'نیروگاه',defense:'پدافند'};
   function smoke(g,x,y,z,col){for(let i=0;i<4;i++){const s=ball(g,col,.6,.6,.6,x,y,z);s.castShadow=false;anim.push(t=>{const p=(t/2500+i/4)%1;s.position.set(x+p*1.5,y+p*4,z);s.scale.setScalar(.4+p*1.3*(1-p*.5));});}}
   const MODEL = {
@@ -28,7 +28,9 @@
     factory(g){box(g,'#66707c',6,2,4,0,0,0);for(let i=-2;i<=2;i+=2){const r=box(g,'#4a525c',1.4,1.4,4,i,1.3,0);r.rotation.z=.785;}for(const x of[-2,2]){cyl(g,'#a85438',.8,4,.8,x,0,-2);smoke(g,x,4,-2,'#9aa4ad');}box(g,'#e9b85c',2,1.3,.2,0,0,2.05);},
     warehouse(g){for(const z of[-1.6,1.6]){const h=cyl(g,'#7b8a6a',2.6,5,2.6,0,-1.3,z);h.rotation.z=Math.PI/2;h.position.y=.1;}for(let i=0;i<4;i++)box(g,'#a9804f',.8,.8,.8,3.2,0,-2+i*1.2);},
     power(g){for(const x of[-1.5,1.5]){cyl(g,'#cfd5da',2.4,3.5,2.4,x,0,-.5);smoke(g,x,3.5,-.5,'#eef4f8');}box(g,'#2f6fa8',5,1,1.5,0,0,2);},
-    defense(g){cyl(g,'#56603f',5,.6,5,0,0,0);const t=new T.Group();g.add(t);box(t,'#6b774c',1.6,1,1.6,0,.6,0);for(const x of[-.5,.5]){const m=box(t,'#ddd',.35,.35,3,x,1.9,.3);m.rotation.x=-.6;}anim.push(n=>t.rotation.y=n/1400);const d=ball(g,'#9fb4c8',1.6,.4,1.6,2.6,2,-2);cyl(g,'#555',.2,2,.2,2.6,0,-2);anim.push(n=>{d.rotation.set(.8,n/500,0)});}
+    defense(g){cyl(g,'#56603f',5,.6,5,0,0,0);const t=new T.Group();g.add(t);box(t,'#6b774c',1.6,1,1.6,0,.6,0);for(const x of[-.5,.5]){const m=box(t,'#ddd',.35,.35,3,x,1.9,.3);m.rotation.x=-.6;}anim.push(n=>t.rotation.y=n/1400);const d=ball(g,'#9fb4c8',1.6,.4,1.6,2.6,2,-2);cyl(g,'#555',.2,2,.2,2.6,0,-2);anim.push(n=>{d.rotation.set(.8,n/500,0)});},
+    port(g){box(g,'#59636d',8,.8,4,0,0,0);for(let i=-2;i<=2;i+=2){box(g,'#b68b53',1.2,1.1,1.2,i,.8,0);box(g,'#343a42',.2,3,.2,i,1.2,-1.2);}box(g,'#263b50',10,.15,3,0,-.1,3);},
+    silo(g){cyl(g,'#9ca4ad',3,7,3,0,0,0);cyl(g,'#5d6874',3.3,.5,3,0,7,0);cyl(g,'#c7cbd0',.7,1.8,.7,0,7.8,0);box(g,'#b83240',.7,.3,.2,0,4,1.52);}
   };
   function mover(obj,path,speed,off){anim.push(t=>{const p=((t*speed/1e4+off)%1)*path.length,i=p|0,a=path[i],b=path[(i+1)%path.length],f=p-i;obj.position.set(a[0]+(b[0]-a[0])*f,obj.position.y,a[1]+(b[1]-a[1])*f);obj.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1]);});}
   function build(c){
@@ -36,7 +38,7 @@
     box(world,'#52693f',76,1,70,0,-1,0);
     for(const v of[-7,7,-21,21]){box(world,'#2b3036',44,.06,2,0,0,v);box(world,'#2b3036',2,.07,44,v,0,0);}
     const cc=Number(visit?.cc||S.me.cc)||0;world.children[0].material=M(['#52693f','#8a7a52','#6e7f86','#7d5f45','#45705a','#93855f'][cc%6]);
-    for(const k of Object.keys(PLOTS)){const [x,z]=PLOTS[k];
+    for(const k of Object.keys(PLOTS)){const [x,z]=(c.layout&&Array.isArray(c.layout[k])?c.layout[k]:PLOTS[k]);
       const n=c.buildings[k]||0,g=new T.Group();g.position.set(x,0,z);world.add(g);g.userData.k=k;picks.push(g);
       box(g,n?'#8b8d86':'#6d7f52',11,.1,11,0,0,0);
       if(!n)continue;
@@ -108,12 +110,15 @@
     const [go,x]=info.querySelectorAll('button');go.onclick=()=>{send({t:n?'upgrade':'build',k});info.style.display='none';};x.onclick=()=>info.style.display='none';};
   let visit=null;
   const back=document.createElement('button');back.className='primary';back.style.cssText='position:absolute;top:44px;right:8px;z-index:41;display:none';
-  const home=()=>{visit=null;sig='';back.style.display='none';info.style.display='none';};
+  const home=()=>{visit=null;sig='';back.style.display='none';buildbar.style.display='flex';info.style.display='none';};
   back.onclick=()=>{home();render();};wrap.append(back);
+  const buildbar=document.createElement('div');buildbar.id='cityBuildBar';buildbar.style.cssText='position:absolute;left:8px;right:8px;top:8px;z-index:42;display:flex;gap:5px;overflow-x:auto;padding:5px;background:#090a0dcc;border:1px solid #73303b;border-radius:10px;backdrop-filter:blur(10px);direction:rtl';
+  const buildItems=[['farm','🌾 مزرعه'],['rig','🛢 دکل'],['mine','⛏ معدن'],['factory','🏭 کارخانه'],['warehouse','📦 انبار'],['power','⚡ نیروگاه'],['defense','🛡 پدافند'],['government','🏛 دولت'],['port','⚓ بندر'],['silo','🚀 سیلو']];
+  buildItems.forEach(([k,label])=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='white-space:nowrap;flex:0 0 auto;padding:6px 9px;font-size:10px';b.onclick=()=>{if(visit)return notify('در شهر دیگر فقط امکان مشاهده وجود دارد');if(!(S.country.buildings[k]>0)){send({t:'build',k});notify('ساختمان ساخته شد؛ دوباره انتخابش کن و محل قرارگیری را روی زمین بزن.');return;}placing=k;info.style.display='none';notify('محل '+label+' را روی زمین انتخاب کن.');};buildbar.append(b);});wrap.append(buildbar);
   document.addEventListener('click',e=>{if(e.target.closest('[data-tab]'))home();},true);
   const own=window.renderCityPanel;window.renderCityPanel=()=>visit?panel(`<h2>شهر ${String(visit.name).replace(/[<>&]/g,'')}</h2><p class="muted">فقط ساختمان‌ها و خرابی‌ها دیده می‌شوند.</p>`):own();
   window.viewCity=cc=>{const got=e=>{let d;try{d=JSON.parse(e.data)}catch{return}if(d.t!=='city')return;ws.removeEventListener('message',got);
-      visit={...d,units:{soldier:0,tank:0,fighter:0,ship:0,missile:0,rocket:0,ballistic:0}};sig='';look.set(0,0,0);back.textContent='↩ شهر خودم';back.style.display='block';tab='city';render();};
+      visit={...d,units:{soldier:0,tank:0,fighter:0,ship:0,missile:0,rocket:0,ballistic:0}};sig='';look.set(0,0,0);back.textContent='↩ شهر خودم';back.style.display='block';buildbar.style.display='none';tab='city';render();};
     ws.addEventListener('message',got);send({t:'city',cc});};
   const toMap=()=>{home();tab='map';render();};
   window.drawCity=()=>{if(!S)return;const c=visit||S.country,s=JSON.stringify([visit?.cc,c.layout,c.buildings,c.damage,c.riot,Math.min(c.units.tank,6),Math.min(c.units.fighter,3),Math.ceil(Math.min(c.units.soldier,480)/20),c.units.ship,c.units.missile>0,c.units.rocket>0,c.units.ballistic>0,Math.min(30,Math.ceil(c.population/40000))]);if(s!==sig){sig=s;build(c);}place();};

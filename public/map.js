@@ -4,7 +4,7 @@ window.SPR={"government": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAB
 const FA={government:'ساختمان دولت',factory:'کارخانه',farm:'مزرعه',rig:'مخزن نفت',mine:'معدن',warehouse:'انبار',power:'نیروگاه',defense:'پدافند',port:'بندر',silo:'سیلو موشک'};SPR.port=SPR.warehouse;SPR.silo=SPR.missile;
 const POS={government:[0,0],factory:[-46,-18],farm:[46,-18],rig:[-46,26],mine:[46,26],warehouse:[0,42],power:[0,-42],defense:[-24,50],port:[24,50],silo:[24,-50]};
 const g=mapG.append('g');let cen=null,card=document.createElement('div'),open=null;
-card.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:45;display:none;direction:rtl;background:#111f30f2;border:1px solid #e9b85c;border-radius:12px;padding:10px;color:#fff';document.body.appendChild(card);
+card.style.cssText='position:fixed;left:8px;right:8px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:45;display:none;max-height:32vh;overflow:auto;font-size:12px;direction:rtl;background:#111f30f2;border:1px solid #e9b85c;border-radius:12px;padding:10px;color:#fff';document.body.appendChild(card);
 const centers=()=>cen||(geoFeatures.length?cen=new Map(geoFeatures.map(f=>{let geo=f.geometry;if(geo.type==='MultiPolygon'){geo={type:'Polygon',coordinates:geo.coordinates.reduce((a,b)=>d3.geoArea({type:'Polygon',coordinates:b})>d3.geoArea({type:'Polygon',coordinates:a})?b:a)};}return[String(f.id).padStart(3,'0'),geoPath.centroid(geo)];})):null);
 const px=()=>1000/(svg.node().getBoundingClientRect().width||1000)/d3.zoomTransform(svg.node()).k;
 window.bpos=(cc,k)=>{const c=centers()?.get(cc);if(!c)return null;const o=POS[k]||[0,0],u=px();return[c[0]+o[0]*u,c[1]+o[1]*u];};
