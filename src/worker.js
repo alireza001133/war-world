@@ -18,6 +18,8 @@ const UNITS = {
   ship:{name:'ناو',cost:{gold:220,oil:55},upkeep:{gold:2.4,oil:.8},power:15},
   bomber:{name:'بمب‌افکن',cost:{gold:250,oil:60},upkeep:{gold:2.8,oil:.9},power:18},
   missile:{name:'موشک',cost:{gold:130,oil:45},upkeep:{gold:0,oil:0},power:20},
+  rocket:{name:'راکت کوتاه‌برد',cost:{gold:50,oil:15},upkeep:{gold:0,oil:0},power:8},
+  ballistic:{name:'موشک بالستیک',cost:{gold:420,oil:150},upkeep:{gold:0,oil:0},power:60},
   shield:{name:'رهگیر پدافند',cost:{gold:75,oil:20},upkeep:{gold:.2,oil:.1},power:0}
 };
 const RESOURCES = ['gold','oil','food','electricity'];
@@ -38,7 +40,7 @@ function tick(c,at=now()){
   for(const [k,count] of Object.entries(c.buildings||{})){
     const b=BUILDINGS[k]; if(!b)continue;
     const health=1-(c.damage?.[k]||0)/Math.max(1,count*100);
-    const factor=Math.max(.15,health)*roadFactor*labor;
+    const factor=(c.damage?.[k]||0)>=60?0:Math.max(.15,health)*roadFactor*labor;
     for(const [r,v] of Object.entries(b.produces||{})){
       if(r==='food')food+=v*count*factor;
       if(r==='oil')oil+=v*count*factor;
@@ -84,6 +86,10 @@ export class World {
   async save(broadcast=true){await this.ctx.storage.put('world',this.s);if(broadcast)for(const ws of this.socks.keys())this.snapshot(ws);}
   async initCountries(list){if(!Array.isArray(list))return;for(const item of list.slice(0,260)){const code=String(item?.code||'');if(!COUNTRY_RE.test(code)||code==='010')continue;if(!this.s.countries[code])this.s.countries[code]=blankCountry(code,String(item.name||'کشور ربات').slice(0,48));}}
   async message(ws,raw){if(typeof raw!=='string'||raw.length>12000)return responseError(ws,'درخواست بیش از حد بزرگ است');let d;try{d=JSON.parse(raw);}catch{return responseError(ws,'فرمت درخواست نامعتبر است');}const conn=this.socks.get(ws);if(!conn)return;
+    if(!conn.key&&(d.t==='guest'||d.t==='sync'||d.t==='city')){ // مهمان: فقط تماشا، بدون ذخیره
+      if(d.t==='city'){const t=this.country(String(d.cc));if(!t)return responseError(ws,'کشور نامعتبر است');return ws.send(JSON.stringify({t:'city',cc:t.code,name:t.name,buildings:t.buildings,damage:t.damage||{},population:t.population}));}
+      const me={name:'مهمان',cc:'000',blocked:[]},country={code:'000',name:'مهمان',population:0,satisfaction:0,tax:0,workers:0,soldiers:0,gold:0,oil:0,food:0,electricity:0,units:{},buildings:{},roads:[],damage:{},shieldUntil:0};
+      return ws.send(JSON.stringify({t:'state',guest:true,me,country,world:this.worldView(),flights:this.s.flights,news:this.s.news.slice(0,30),chat:[],market:[],alliances:{},prices:this.s.prices,now:now(),missions:[],inbox:[],reports:[]}));}
     if(d.t==='auth'){
       const name=String(d.name||'').trim().slice(0,20),pass=String(d.pass||''),key='@'+name; if(!NAME_RE.test(name))return responseError(ws,'نام کاربری باید ۳ تا ۲۰ نویسه باشد');
       let p=this.s.players[key];
@@ -125,9 +131,9 @@ export class World {
     } else if(d.t==='tax'){
       c.tax=clamp(Math.floor(num(d.value,12)),0,35);
     } else if(d.t==='recruit'){
-      const k=String(d.k),u=UNITS[k];if(!u||!Number.isInteger(n)||n<1||n>5000)return responseError(ws,'تعداد یا نوع نیرو نامعتبر است');if(['tank','fighter','ship','bomber','missile'].includes(k)&&!c.buildings.factory)return responseError(ws,'ابتدا کارخانه نظامی بساز');if(!debit(c,Object.fromEntries(Object.entries(u.cost).map(([r,v])=>[r,v*n]))))return responseError(ws,'منابع کافی نیست');c.units[k]=(c.units[k]||0)+n;
+      const k=String(d.k),u=UNITS[k];if(!u||!Number.isInteger(n)||n<1||n>5000)return responseError(ws,'تعداد یا نوع نیرو نامعتبر است');if(['tank','fighter','ship','bomber','missile','rocket','ballistic'].includes(k)&&!c.buildings.factory)return responseError(ws,'ابتدا کارخانه نظامی بساز');if(['tank','fighter','ship','bomber','missile','rocket','ballistic'].includes(k)&&(c.damage?.factory||0)>=60)return responseError(ws,'کارخانه نظامی ویران است؛ اول تعمیرش کن');if(!debit(c,Object.fromEntries(Object.entries(u.cost).map(([r,v])=>[r,v*n]))))return responseError(ws,'منابع کافی نیست');c.units[k]=(c.units[k]||0)+n;
     } else if(d.t==='attack'){
-      const target=this.country(String(d.cc)),kind=String(d.k||'soldier');if(!target||target.code===c.code)return responseError(ws,'هدف نامعتبر است');if(!['soldier','missile','tank','fighter','ship','bomber'].includes(kind))return responseError(ws,'نوع عملیات نامعتبر است');if(!Number.isInteger(n)||n<1||n>2000||n>(c.units[kind]||0))return responseError(ws,'نیروی کافی یا تعداد معتبر نیست');if(target.shieldUntil>now())return responseError(ws,'این کشور سپر دفاعی فعال دارد');c.units[kind]-=n;const duration=kind==='missile'?18000:kind==='fighter'||kind==='bomber'?30000:kind==='ship'?60000:45000;this.s.flights.push({id:crypto.randomUUID(),by:p.cc,from:p.cc,cc:target.code,k:kind,n,start:now(),at:now()+duration});makeNews(this.s,`${c.name} عملیات ${UNITS[kind].name} علیه ${target.name} آغاز کرد`,'war');await this.arm();
+      const target=this.country(String(d.cc)),kind=String(d.k||'soldier');if(!target||target.code===c.code)return responseError(ws,'هدف نامعتبر است');if(!['soldier','missile','rocket','ballistic','tank','fighter','ship','bomber'].includes(kind))return responseError(ws,'نوع عملیات نامعتبر است');if(!Number.isInteger(n)||n<1||n>2000||n>(c.units[kind]||0))return responseError(ws,'نیروی کافی یا تعداد معتبر نیست');if(target.shieldUntil>now())return responseError(ws,'این کشور سپر دفاعی فعال دارد');c.units[kind]-=n;const duration=kind==='rocket'?10000:kind==='ballistic'?35000:kind==='missile'?18000:kind==='fighter'||kind==='bomber'?30000:kind==='ship'?60000:45000;this.s.flights.push({id:crypto.randomUUID(),by:p.cc,from:p.cc,cc:target.code,k:kind,n,start:now(),at:now()+duration});makeNews(this.s,`${c.name} عملیات ${UNITS[kind].name} علیه ${target.name} آغاز کرد`,'war');await this.arm();
     } else if(d.t==='repair'){
       const k=String(d.k);const damage=c.damage[k]||0;if(!damage)return responseError(ws,'خسارتی برای تعمیر وجود ندارد');const cost=Math.ceil(damage*.8);if(c.gold<cost)return responseError(ws,'طلای کافی برای تعمیر نداری');c.gold-=cost;delete c.damage[k];
     } else if(d.t==='road'){
@@ -152,7 +158,8 @@ export class World {
       const ready=(p.rewardAt||0)+3*60*60*1000;if(now()<ready)return responseError(ws,'جعبه رایگان هنوز آماده نیست');const pool=[{gold:120},{oil:45},{food:100},{gold:60,food:50},{oil:25,food:70}];const reward=pool[Math.floor(Math.random()*pool.length)];credit(c,reward);p.rewardAt=now();makeNews(this.s,`${p.name} جعبه رایگان دریافت کرد`,'economy');this.s.messages.push({to:c.code,from:'جعبه پاداش',text:'پاداش تو: '+Object.entries(reward).map(([k,v])=>`${v} ${k}`).join('، '),at:now()});
     } else if(d.t==='shield'){
       if(!debit(c,{gold:250,oil:40}))return responseError(ws,'برای سپر ۲۵۰ طلا و ۴۰ نفت لازم است');c.shieldUntil=now()+30*60000;
-    } else if(d.t==='spy'){
+    } else if(d.t==='city'){const t=this.country(String(d.cc));if(!t)return responseError(ws,'کشور نامعتبر است');ws.send(JSON.stringify({t:'city',cc:t.code,name:t.name,buildings:t.buildings,damage:t.damage||{},population:t.population}));
+      } else if(d.t==='spy'){
       const target=this.country(String(d.cc));if(!target||target.code===c.code)return responseError(ws,'هدف نامعتبر است');if(!debit(c,{gold:180,oil:25}))return responseError(ws,'منابع کافی نیست');const success=Math.random()<.68;this.s.messages.push({to:c.code,from:'اطلاعات',text:success?`گزارش اطلاعاتی ${target.name}: جمعیت ${Math.floor(target.population).toLocaleString('fa-IR')}، قدرت نظامی ${Math.round(armyPower(target))}، رضایت ${Math.round(target.satisfaction)}٪`:`عملیات اطلاعاتی در ${target.name} شناسایی شد و شکست خورد.`,at:now()});
     } else if(d.t==='private'){
       const to=this.s.players['@'+String(d.to||'')];const text=String(d.text||'').trim().slice(0,400);if(!to||!text)return responseError(ws,'بازیکن یا پیام معتبر نیست');this.s.messages.push({to:to.cc,from:p.name,text,at:now()});this.s.messages=this.s.messages.slice(-500);
@@ -177,7 +184,7 @@ export class World {
   }
   async updateMissions(c){let list=this.s.missions[c.code];if(!list||list.every(x=>x.expires<now())){list=this.s.missions[c.code]=[{id:crypto.randomUUID(),title:'اقتصاد را توسعه بده',kind:'build',goal:1,progress:0,reward:{gold:120,food:80},claimed:false,expires:now()+86400000},{id:crypto.randomUUID(),title:'نیروی دفاعی جذب کن',kind:'recruit',goal:20,progress:0,reward:{gold:100,oil:40},claimed:false,expires:now()+86400000},{id:crypto.randomUUID(),title:'در بازار معامله کن',kind:'trade',goal:1,progress:0,reward:{gold:150},claimed:false,expires:now()+86400000}];}}
   async arm(){await this.ctx.storage.setAlarm(this.s.flights.length?Math.min(now()+60000,...this.s.flights.map(f=>f.at)):now()+60000);}
-  async alarm(){const due=this.s.flights.filter(f=>f.at<=now());this.s.flights=this.s.flights.filter(f=>f.at>now());for(const f of due){const attacker=this.country(f.from),defender=this.country(f.cc);if(!attacker||!defender)continue;tick(attacker);tick(defender);const attackPower=f.n*(UNITS[f.k]?.power||1),defensePower=armyPower(defender)*.32+(defender.buildings.defense||0)*100+(defender.buildings.government||0)*25;let intercepted=0,damage=0;if(f.k==='missile'||f.k==='bomber'){const defense=Math.min(defender.units.shield||0,Math.ceil(f.n*.65));defender.units.shield-=defense;intercepted=defense;damage=Math.max(0,f.n-defense);const keys=['factory','rig','farm','power','warehouse'];for(let i=0;i<damage;i++){const k=keys[i%keys.length];if((defender.buildings[k]||0)>0)defender.damage[k]=(defender.damage[k]||0)+Math.ceil(8+Math.random()*12);}}
+  async alarm(){const due=this.s.flights.filter(f=>f.at<=now());this.s.flights=this.s.flights.filter(f=>f.at>now());for(const f of due){const attacker=this.country(f.from),defender=this.country(f.cc);if(!attacker||!defender)continue;tick(attacker);tick(defender);const attackPower=f.n*(UNITS[f.k]?.power||1),defensePower=armyPower(defender)*.32+(defender.buildings.defense||0)*100+(defender.buildings.government||0)*25;let intercepted=0,damage=0;if(['missile','rocket','ballistic','bomber'].includes(f.k)){const defense=Math.min(defender.units.shield||0,Math.ceil(f.n*({rocket:.8,ballistic:.35}[f.k]||.65)));defender.units.shield-=defense;intercepted=defense;damage=Math.max(0,f.n-defense);const keys=['factory','rig','farm','power','warehouse'];for(let i=0;i<damage;i++){const k=keys[i%keys.length];if((defender.buildings[k]||0)>0)defender.damage[k]=(defender.damage[k]||0)+Math.ceil(({rocket:3,ballistic:30}[f.k]||8)+Math.random()*({rocket:5,ballistic:15}[f.k]||12));}}
       else if(attackPower>defensePower){const loss=Math.min(defender.units.soldier||0,Math.ceil(f.n*.3));defender.units.soldier-=loss;const loot=Math.min(defender.gold*.12,attackPower*1.5);defender.gold-=loot;attacker.gold+=loot;damage=Math.max(1,Math.floor((attackPower-defensePower)/25));const k='factory';defender.damage[k]=(defender.damage[k]||0)+damage;}
       else{damage=Math.max(1,Math.floor(f.n*.08));attacker.units[f.k]=(attacker.units[f.k]||0)+Math.floor(f.n*.15);}
       makeNews(this.s,`${defender.name}: عملیات ${UNITS[f.k].name} از ${attacker.name} پایان یافت؛ ${intercepted} رهگیری و ${damage} خسارت ثبت شد`,'war');}
