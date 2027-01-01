@@ -27,43 +27,48 @@ function spot(cc,p){const pt=projection.invert(p);if(!pt||!S||S.guest)return;ope
  card.querySelector('[data-x]').onclick=close;
  if(r)r.oninput=()=>card.querySelector('[data-v]').textContent=r.value;
  card.querySelector('[data-r]')?.addEventListener('click',()=>{send({t:'rebuild',id:hit.id});close();});
- card.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const k=b.dataset.u,have=S.country.units[k]||0;if(have<1)return notify('از این نداری؛ از «ارتش» بخر');const n=Math.min(2000,Math.max(1,Math.floor(have*r.value/100)));send({t:'attack',cc,k,n,pt});close();});}
+ card.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const k=b.dataset.u,have=S.country.units[k]||0;if(have<1)return notify('از این نداری؛ از «ارتش» بخر');if(k==='ship'&&!window.seaPath(S.me.cc,pt))return notify('کشورت راه دریایی نداره');const n=Math.min(2000,Math.max(1,Math.floor(have*r.value/100)));send({t:'attack',cc,k,n,pt});close();});}
 svg.node().addEventListener('click',e=>{if(e.target.classList.contains('country'))spot(String(e.target.__data__.id).padStart(3,'0'),d3.pointer(e,mapG.node()));});
-function seaCard(p){const pt=projection.invert(p);if(!pt||!S||S.guest)return;const u=px(),mineF=(S.fleets||[]).find(f=>{if(f.from!==S.me.cc)return false;const q=projection(f.p);return Math.hypot(q[0]-p[0],q[1]-p[1])<30*u;}),have=S.country.units.ship||0;
+const S3=3,GW=334,GH=187;let land=null;const routes=new Map;
+function raster(list){const c=document.createElement('canvas');c.width=GW;c.height=GH;const x=c.getContext('2d');x.scale(1/S3,1/S3);for(const f of list)x.fill(new Path2D(geoPath(f)));const d=x.getImageData(0,0,GW,GH).data;return Uint8Array.from({length:GW*GH},(_,i)=>d[i*4+3]>170?1:0);}
+window.seaPath=(cc,pt)=>{const key=cc+':'+pt.map(v=>v.toFixed(1));if(routes.has(key))return routes.get(key);const f=geoFeatures.find(f=>String(f.id).padStart(3,'0')===cc);if(!f)return null;land||=raster(geoFeatures);const mine=raster([f]),prev=new Int32Array(GW*GH).fill(-2),q=[],goal=projection(pt);
+ const nb=i=>[i%GW?i-1:-1,i%GW<GW-1?i+1:-1,i-GW,i+GW,i%GW?i-GW-1:-1,i%GW<GW-1?i-GW+1:-1,i%GW?i+GW-1:-1,i%GW<GW-1?i+GW+1:-1].filter(j=>j>=0&&j<GW*GH);
+ for(let i=0;i<GW*GH;i++)if(mine[i])for(const j of nb(i))if(!land[j]&&prev[j]===-2){prev[j]=-1;q.push(j);}
+ let best=-1,bd=1e9;for(let h=0;h<q.length;h++){const i=q[h],d=Math.hypot((i%GW+.5)*S3-goal[0],((i/GW|0)+.5)*S3-goal[1]);if(d<bd){bd=d;best=i;}for(const j of nb(i))if(!land[j]&&prev[j]===-2){prev[j]=i;q.push(j);}}
+ let r=null;if(best>=0){r=[];for(let c=best;c>=0;c=prev[c])r.unshift([(c%GW+.5)*S3,((c/GW|0)+.5)*S3]);if(r.length<2)r.push(r[0]);}routes.set(key,r);return r;};
+const home=document.createElement('button');home.textContent='🎯 کشور من';home.style.cssText='position:fixed;left:30px;top:calc(190px + env(safe-area-inset-top,0px));z-index:31';document.body.appendChild(home);
+home.onclick=()=>{const c=S&&centers()?.get(S.me.cc);if(!c)return;const z=d3.zoom().on('zoom',e=>mapG.attr('transform',e.transform));svg.call(z.transform,d3.zoomIdentity.translate(500-c[0]*5,280-c[1]*5).scale(5));};
+setInterval(()=>home.style.display=S&&tab==='map'?'':'none',500);
+function seaCard(p){const pt=projection.invert(p);if(!pt||!S||S.guest)return;const u=px(),mineF=(S.fleets||[]).find(f=>{if(f.from!==S.me.cc)return false;const r=window.seaPath(f.from,f.p),q=r?r[r.length-1]:projection(f.p);return Math.hypot(q[0]-p[0],q[1]-p[1])<30*u;}),have=S.country.units.ship||0;
  card.style.display='block';card.innerHTML=(mineF?`<b>⚓ ناوگان تو · ${Number(mineF.n)} ناو</b><br><button data-b>برگشت به خانه</button>`:`<b>دریا</b><br><button data-g>⚓ اعزام ناو و لنگر اینجا (${Number(have)})</button>`)+' <button data-x>✕</button>';
  const close=()=>card.style.display='none';card.querySelector('[data-x]').onclick=close;
  card.querySelector('[data-b]')?.addEventListener('click',()=>{send({t:'recall',id:mineF.id});close();});
- card.querySelector('[data-g]')?.addEventListener('click',()=>{if(have<1)return notify('ناو نداری؛ از «ارتش» بخر');send({t:'anchor',pt,n:have});close();});}
+ card.querySelector('[data-g]')?.addEventListener('click',()=>{if(have<1)return notify('ناو نداری؛ از «ارتش» بخر');if(!window.seaPath(S.me.cc,pt))return notify('کشورت راه دریایی نداره');send({t:'anchor',pt,n:have});close();});}
 svg.node().addEventListener('click',e=>{if(!e.target.classList.contains('country')&&!e.target.closest('image'))seaCard(d3.pointer(e,mapG.node()));});
-const war=mapG.append('g').style('pointer-events','none');let off=0,seen=null;
+const war=mapG.append('g').attr('class','war').style('pointer-events','none');let off=0,seen=null;
 setInterval(()=>{const C=centers();if(!S||!C)return;if(S!==seen){seen=S;off=S.now-Date.now();}const t=Date.now()+off,u=px();war.selectAll('*').remove();war.raise();
  for(const w of S.world){const list=(w.code===S.me.cc?S.country.occ:w.oc)||[],feat=list.length&&geoFeatures.find(f=>String(f.id).padStart(3,'0')===w.code);if(!feat)continue;
   war.append('clipPath').attr('id','oc'+w.code).append('path').attr('d',geoPath(feat));
   for(const z of list){const q=projection(z.p),grow=Math.min(1,Math.max(.1,(t-z.at)/30000));
    war.append('circle').attr('clip-path',`url(#oc${w.code})`).attr('cx',q[0]).attr('cy',q[1]).attr('r',z.r*grow).attr('fill',z.by===S.me.cc?'#2ee6a6':'#e5484d').attr('opacity',.65).attr('stroke','#fff').attr('stroke-width',1.5*u);}}
- for(const f of S.fleets||[]){const a=C.get(f.from),b=projection(f.p);if(!a)continue;const k=Math.min(1,Math.max(0,(t-f.start)/(f.at-f.start))),x=a[0]+(b[0]-a[0])*k,y=a[1]+(b[1]-a[1])*k,size=40*u;
+ for(const f of S.fleets||[]){const route=window.seaPath(f.from,f.p);if(!route)continue;const k=Math.min(1,Math.max(0,(t-f.start)/(f.at-f.start))),[x,y]=route[Math.round(k*(route.length-1))],size=40*u;
   war.append('image').attr('href',SPR.ship).attr('x',x-size/2).attr('y',y-size/2).attr('width',size).attr('height',size);
   war.append('text').attr('x',x).attr('y',y+size*.7).attr('text-anchor','middle').attr('font-size',12*u).attr('fill',f.from===S.me.cc?'#e9b85c':'#ff8a8a').text((k===1?'⚓ ':'')+Number(f.n));}
 },400);
 let sig='';
 function draw(){const C=centers();if(!S||!C||tab==='city'){card.style.display='none';return;}
- const t=d3.zoomTransform(svg.node()),u=px(),own=S.me.cc;
- const near=S.world.map(w=>w.code).filter(c=>C.get(c)).map(c=>{const p=t.apply(C.get(c));return[c,Math.hypot(p[0]-500,p[1]-280)]}).filter(a=>a[1]<600).sort((a,b)=>a[1]-b[1]).slice(0,t.k<3?60:14).map(a=>a[0]);
- const s=JSON.stringify([t.k.toFixed(1),near,near.map(c=>{const w=S.world.find(x=>x.code===c);return[w?.b,w?.d,w?.cr]}),S.country.units,S.country.craters]);g.raise();if(s===sig)return;sig=s;g.selectAll('*').remove();
+ const t=d3.zoomTransform(svg.node()),u=px(),own=S.me.cc,sw=(svg.node().getBoundingClientRect().width||1000)/1000;
+ const vis=geoFeatures.map(f=>{const cc=String(f.id).padStart(3,'0'),c=C.get(cc);if(!c)return null;const b=geoPath.bounds(f),p=t.apply(c);return{cc,c,p,w:Math.min(b[1][0]-b[0][0],150)*t.k*sw,d:Math.hypot(p[0]-500,p[1]-280)};}).filter(v=>v&&v.d<600);
+ const focus=vis.filter(v=>v.w>200&&v.d<300).sort((a,b)=>a.d-b.d)[0];
+ const s=JSON.stringify([t.k.toFixed(1),Math.round(t.x/40),Math.round(t.y/40),focus?.cc,S.world.map(w=>[w.b,w.d,w.cr]),S.country.damage,S.country.craters]);g.raise();d3.select('.war').raise();if(s===sig)return;sig=s;g.selectAll('*').remove();
  const img=(p,k,size)=>g.append('image').attr('href',SPR[k]).attr('x',p[0]-size*u/2).attr('y',p[1]-size*u/2).attr('width',size*u).attr('height',size*u);
- near.forEach(cc=>{const w=S.world.find(x=>x.code===cc);if(!w||!C.get(cc))return;const b=(cc===own?S.country.buildings:w.b)||{},d=(cc===own?S.country.damage:w.d)||{},small=t.k<3;
-  for(const h of (cc===own?S.country.craters:w.cr)||[]){const q=projection(h.p),R=(5+h.s*4)*u;
-   g.append('circle').attr('cx',q[0]).attr('cy',q[1]).attr('r',R).attr('fill','#1b1410').attr('stroke','#ff7a1a').attr('stroke-width',2*u).style('pointer-events','none');
-   g.append('circle').attr('cx',q[0]).attr('cy',q[1]-R).attr('r',R/2).attr('fill','#666').attr('opacity',.6).style('pointer-events','none').append('animate').attr('attributeName','cy').attr('values',`${q[1]};${q[1]-3*R}`).attr('dur','1.8s').attr('repeatCount','indefinite');}
-  for(const k of Object.keys(POS)){if(!b[k]||(small&&k!=='government'))continue;const p=bpos(cc,k),dm=d[k]||0;
-   g.append('ellipse').attr('cx',p[0]).attr('cy',p[1]+14*u).attr('rx',20*u).attr('ry',9*u).attr('fill',cc===own?'#e9b85c':'#000').attr('opacity',.35);
-   const e=img(p,k,small?26:42).style('cursor','pointer').on('click',ev=>{ev.stopPropagation();show(cc,k);});
+ const placed=focus?[focus.c]:[];
+ vis.sort((a,b)=>(b.cc===own)-(a.cc===own)||b.w-a.w).forEach(v=>{const cc=v.cc,mine=cc===own,w=S.world.find(x=>x.code===cc);if(!w)return;const b=(mine?S.country.buildings:w.b)||{},d=(mine?S.country.damage:w.d)||{},full=focus?.cc===cc;
+  for(const h of (mine?S.country.craters:w.cr)||[]){const q=projection(h.p);g.append('circle').attr('cx',q[0]).attr('cy',q[1]).attr('r',(3+h.s*2)*u).attr('fill','#1b1410').attr('stroke','#ff7a1a').attr('stroke-width',1.5*u).style('pointer-events','none');}
+  if(!full){if(v.w<60&&!mine)return;if(placed.some(q=>Math.hypot(q[0]-v.c[0],q[1]-v.c[1])<(focus&&q===focus.c?110:55)*u))return;placed.push(v.c);}
+  for(const k of full?Object.keys(POS):['government']){if(!b[k])continue;const p=full?bpos(cc,k):v.c,dm=d[k]||0;
+   const e=img(p,k,full?34:24).style('cursor','pointer').on('click',ev=>{ev.stopPropagation();show(cc,k);});
    if(dm>=60)e.style('filter','grayscale(1) brightness(.35)');
-   if(dm>0)for(let i=0;i<(dm>=60?4:1);i++){const f=g.append('circle').attr('cx',p[0]+(i*9-12)*u).attr('cy',p[1]).attr('r',5*u).attr('fill',dm>=60&&i%2?'#ff7a1a':'#555').style('pointer-events','none');
-    f.append('animate').attr('attributeName','cy').attr('values',`${p[1]};${p[1]-28*u}`).attr('dur',(1+i*.3)+'s').attr('repeatCount','indefinite');f.append('animate').attr('attributeName','opacity').attr('values','.9;0').attr('dur',(1+i*.3)+'s').attr('repeatCount','indefinite');}}
-  if(small||cc!==own)return;const mine=cc===own,has=k=>!mine||S.country.units[k]>0,c=bpos(cc,'government');
-  [['soldier',20,30,7],['soldier',20,38,8],['tank',30,58,13],['fighter',34,75,6],['heli',30,66,10],['ship',36,88,25]].forEach(([k,size,r,sec],i)=>{if(!has(k==='heli'?'fighter':k))return;
-   const e=img(c,k,size).style('pointer-events','none'),x=+e.attr('x'),y=+e.attr('y'),R=r*u;
-   e.append('animateTransform').attr('attributeName','transform').attr('type','translate').attr('dur',sec+'s').attr('begin',-i+'s').attr('repeatCount','indefinite').attr('values',`${-R},0;0,${R*.55};${R},0;0,${-R*.55};${-R},0`);});});}
+   if(dm>0)g.append('circle').attr('cx',p[0]).attr('cy',p[1]-12*u).attr('r',6*u).attr('fill','#ff7a1a').style('pointer-events','none').append('animate').attr('attributeName','opacity').attr('values','1;.2;1').attr('dur','.8s').attr('repeatCount','indefinite');}});}
 setInterval(draw,400);
 })();

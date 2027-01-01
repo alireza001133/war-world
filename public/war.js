@@ -31,12 +31,16 @@
     setTimeout(() => e.remove(), 1300);
   }
   function add(f) {
-    const a = center(f.from), b = (f.pt && projection(f.pt)) || (f.tk && window.bpos?.(f.cc, f.tk)) || center(f.cc); if (!a || !b) return;
+    let a = center(f.from), b = f.back && projection(f.back); if (f.ret && b) { const t = a; a = b; b = center(f.cc); } else b = (f.pt && projection(f.pt)) || (f.tk && window.bpos?.(f.cc, f.tk)) || center(f.cc); if (!a || !b) return;
+    const route = f.k === 'ship' && window.seaPath?.(f.from, f.pt || d3.geoNaturalEarth1 && projection.invert(b));
+    if (f.k === 'ship' && !route) return;
+    if (f.ret && !f.back) a = center(f.from);
+    if (route) { a = route[0]; b = route[route.length-1]; }
     const dx=b[0]-a[0], dy=b[1]-a[1], lift = {missile:.25,rocket:.15,ballistic:.8,fighter:.25,bomber:.2,ship:.15}[f.k] || .04;
     const c = [(a[0]+b[0])/2, Math.max(10, Math.min(a[1],b[1]) - Math.hypot(dx,dy)*lift)];
     g.raise();
     const root = g.append('g');
-    const path = root.append('path').attr('d',`M${a}Q${c} ${b}`).attr('fill','none')
+    const path = root.append('path').attr('d', route ? 'M' + route.join('L') : `M${a}Q${c} ${b}`).attr('fill','none')
       .attr('stroke', f.from===S.me.cc?'#e9b85c':'#e46d72').attr('stroke-dasharray','5 5').attr('vector-effect','non-scaling-stroke');
     const trail = root.append('g');
     const ring = root.append('circle').attr('cx',b[0]).attr('cy',b[1]).attr('fill','none').attr('stroke','#ff4d4f').attr('stroke-width',2).attr('vector-effect','non-scaling-stroke');
@@ -66,8 +70,10 @@
             .attr('fill', ['missile','rocket','ballistic'].includes(o.f.k)?'#ff9f43':o.f.k==='ship'?'#8fd3ff':'#c9d4df')
             .transition().duration(1100).attr('r',7*s).attr('opacity',0).remove(); }
         const mine = o.f.from===S.me.cc, incoming = o.f.cc===S.me.cc;
-        if (mine || incoming) rows.push(`<div style="background:${incoming?'#a3262ccc':'#111f30cc'};border-radius:8px;padding:5px 9px;margin-bottom:4px">${incoming?'⚠️ حمله به کشور تو':'اعزام به '+(countryNames[o.f.cc]||o.f.cc)} · ${NAME[o.f.k]||o.f.k} × ${Number(o.f.n)} · ${Math.max(0,Math.ceil((o.f.at-now)/1000))} ثانیه</div>`);
+        if (!o.f.ret && (mine || incoming)) rows.push(`<div style="background:${incoming?'#a3262ccc':'#111f30cc'};border-radius:8px;padding:5px 9px;margin-bottom:4px">${incoming?'⚠️ حمله به کشور تو':'اعزام به '+(countryNames[o.f.cc]||o.f.cc)} · ${NAME[o.f.k]||o.f.k} × ${Number(o.f.n)} · ${Math.max(0,Math.ceil((o.f.at-now)/1000))} ثانیه</div>`);
+        if (p >= 1 && o.f.ret) { done.add(id); o.root.remove(); live.delete(id); continue; }
         if (p >= 1) {
+          if (['fighter','bomber'].includes(o.f.k)) for (let i=1;i<6;i++) setTimeout(() => boom(o.b[0]+(Math.random()-.5)*30*s, o.b[1]+(Math.random()-.5)*20*s, s*.7), i*180);
           boom(o.b[0], o.b[1], s*({rocket:.8,ballistic:2.6}[o.f.k]||1.3));
           if (o.f.k==='bomber') g.append('image').attr('href','/models/bomb.png').attr('x',o.b[0]-12*s).attr('y',o.b[1]-60*s).attr('width',24*s).attr('height',14*s).transition().duration(700).attr('y',o.b[1]).remove(); done.add(id); o.root.remove(); live.delete(id);
           if (mine || incoming) { navigator.vibrate?.(200); notify('💥 ' + (NAME[o.f.k]||'نیرو') + ' به مقصد رسید'); setTimeout(() => send({t:'sync'}), 1500); }
