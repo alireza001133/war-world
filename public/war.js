@@ -31,7 +31,7 @@
     setTimeout(() => e.remove(), 1300);
   }
   function add(f) {
-    const a = center(f.from), b = center(f.cc); if (!a || !b) return;
+    const a = center(f.from), b = (f.tk && window.bpos?.(f.cc, f.tk)) || center(f.cc); if (!a || !b) return;
     const dx=b[0]-a[0], dy=b[1]-a[1], lift = {missile:.25,rocket:.15,ballistic:.8,fighter:.25,bomber:.2,ship:.15}[f.k] || .04;
     const c = [(a[0]+b[0])/2, Math.max(10, Math.min(a[1],b[1]) - Math.hypot(dx,dy)*lift)];
     g.raise();
@@ -40,9 +40,8 @@
       .attr('stroke', f.from===S.me.cc?'#e9b85c':'#e46d72').attr('stroke-dasharray','5 5').attr('vector-effect','non-scaling-stroke');
     const trail = root.append('g');
     const ring = root.append('circle').attr('cx',b[0]).attr('cy',b[1]).attr('fill','none').attr('stroke','#ff4d4f').attr('stroke-width',2).attr('vector-effect','non-scaling-stroke');
-    const W = {missile:34,rocket:22,ballistic:48,ship:38}[f.k];
-    const icon = W ? root.append('g') : root.append('path').attr('d',SHAPE[f.k]||SHAPE.soldier).attr('fill','#fff').attr('stroke','#08111d');
-    if (W) icon.append('image').attr('href',`/models/${f.k}.png`).attr('x',-W/2).attr('y',-W/4).attr('width',W).attr('height',W/2);
+    const icon = root.append('g');
+    icon.append('image').attr('href', window.SPR?.[f.k] || window.SPR?.soldier).attr('x',-18).attr('y',-18).attr('width',36).attr('height',36).attr('transform',`rotate(${{missile:-150,fighter:-145,bomber:-145,rocket:-30,ballistic:-30}[f.k]||0})`);
     live.set(f.id, {f, b, root, path, trail, ring, icon, puff:0});
   }
   function frame(t) {
@@ -60,7 +59,7 @@
         const pt = o.path.node().getPointAtLength(len*p), next = o.path.node().getPointAtLength(Math.min(len,len*p+1));
         const prev = o.path.node().getPointAtLength(Math.max(0,len*p-1));
         const ang = Math.atan2(next.y-prev.y, next.x-prev.x)*180/Math.PI;
-        o.icon.attr('transform',`translate(${pt.x},${pt.y}) rotate(${ang}) scale(${s})`);
+        o.icon.attr('transform',`translate(${pt.x},${pt.y}) rotate(${['missile','rocket','ballistic','fighter','bomber'].includes(o.f.k)?ang:0}) scale(${s})`);
         o.ring.attr('r', (8 + (t/40)%18)*s).attr('opacity', 1-((t/40)%18)/18);
         if (t-o.puff > 90 && p < 1) { o.puff = t;
           o.trail.append('circle').attr('cx',pt.x).attr('cy',pt.y).attr('r',3*s)

@@ -34,9 +34,9 @@
   function build(c){
     scene.remove(world);world=new T.Group();scene.add(world);anim=[];picks=[];
     box(world,'#52693f',76,1,70,0,-1,0);
-    for(const v of[]){box(world,'#2b3036',44,.06,2,0,0,v);box(world,'#2b3036',2,.07,44,v,0,0);}
+    for(const v of[-7,7,-21,21]){box(world,'#2b3036',44,.06,2,0,0,v);box(world,'#2b3036',2,.07,44,v,0,0);}
     const cc=Number(visit?.cc||S.me.cc)||0;world.children[0].material=M(['#52693f','#8a7a52','#6e7f86','#7d5f45','#45705a','#93855f'][cc%6]);
-    for(const k of Object.keys(PLOTS)){const at=(c.layout||{})[k]||(visit?PLOTS[k]:null);if(!at)continue;const [x,z]=at;
+    for(const k of Object.keys(PLOTS)){const [x,z]=PLOTS[k];
       const n=c.buildings[k]||0,g=new T.Group();g.position.set(x,0,z);world.add(g);g.userData.k=k;picks.push(g);
       box(g,n?'#8b8d86':'#6d7f52',11,.1,11,0,0,0);
       if(!n)continue;
@@ -76,7 +76,7 @@
     box(world,'#1f5f86',12,.1,68,31,0,0);
     for(let i=0;i<Math.min(3,c.units.ship||0);i++){const o=put('ship',31,-18+i*18,Math.PI/2);if(o)anim.push(t=>o.position.z=-18+i*18+Math.sin(t/3000+i)*5);}
     for(let i=0;i<Math.min(3,c.units.tank||0);i++)put('tank2',14+i*3.5,29);
-    const dp=(c.layout||{}).defense||(visit?PLOTS.defense:null);
+    const dp=PLOTS.defense;
     if(b.defense&&dp){const [x,z]=dp;put('mortar',x-4,z-3);put('mortar',x+4,z-3);if(c.units.missile)put('harpoon',x-3,z+3,0,.8);if(c.units.ballistic)put('rocket',x+3,z+3,0,.8);}
     const h=c.units.fighter?put('heli',0,-28,0,6):null;if(h)anim.push(t=>{h.position.set(Math.cos(t/4000)*20,8,Math.sin(t/4000)*20);h.rotation.y=-t/4000;});
     for(const [k,d] of Object.entries(c.damage||{}))if(d>=60&&PLOTS[k]){const g=picks.find(p=>p.userData.k===k);if(!g)continue;g.scale.y=.3;for(let i=0;i<8;i++)box(g,'#3b3733',1+i%3,1+i%2,1.2,(i*7%9)-4,0,(i*5%9)-4).rotation.y=i;}
@@ -115,17 +115,7 @@
   window.viewCity=cc=>{const got=e=>{let d;try{d=JSON.parse(e.data)}catch{return}if(d.t!=='city')return;ws.removeEventListener('message',got);
       visit={...d,units:{soldier:0,tank:0,fighter:0,ship:0,missile:0,rocket:0,ballistic:0}};sig='';look.set(0,0,0);back.textContent='↩ شهر خودم';back.style.display='block';tab='city';render();};
     ws.addEventListener('message',got);send({t:'city',cc});};
-  const resetMap=()=>{svg.node().__zoom=d3.zoomIdentity;mapG.attr('transform',null);};
-  setInterval(()=>{if(!S||tab!=='map')return;const t=d3.zoomTransform(svg.node());if(t.k<7)return;
-    const vb=svg.node().viewBox.baseVal,ll=projection.invert(t.invert([vb.width?vb.width/2:500,vb.height?vb.height/2:280]));
-    const f=ll&&geoFeatures.find(f=>d3.geoContains(f,ll));if(!f)return;const cc=String(f.id).padStart(3,'0');
-    if(!S.world.some(x=>x.code===cc))return;resetMap();if(cc===S.me.cc){home();tab='city';render();}else viewCity(cc);},500);
-  const toMap=()=>{home();resetMap();zoom=26;pts.clear();tab='map';render();};
-  let placing=null;
-  const lay=document.createElement('button');lay.textContent='🧱 چیدن شهر';lay.style.cssText='position:absolute;top:44px;left:8px;z-index:39';wrap.append(lay);
-  lay.onclick=()=>{if(visit||S.guest)return;info.style.display='block';const have=Object.entries(S.country.buildings).filter(([k,n])=>n&&FA[k]);
-    info.innerHTML='ساختمان را انتخاب کن، بعد روی زمین بزن:<br>'+have.map(([k])=>`<button data-k="${k}">${FA[k]}${S.country.layout?.[k]?' ✓':''}</button>`).join('');
-    info.querySelectorAll('[data-k]').forEach(q=>q.onclick=()=>{placing=q.dataset.k;info.textContent='حالا روی زمین خالی بزن: '+FA[placing];});};
+  const toMap=()=>{home();tab='map';render();};
   window.drawCity=()=>{if(!S)return;const c=visit||S.country,s=JSON.stringify([visit?.cc,c.layout,c.buildings,c.damage,c.riot,Math.min(c.units.tank,6),Math.min(c.units.fighter,3),Math.ceil(Math.min(c.units.soldier,480)/20),c.units.ship,c.units.missile>0,c.units.rocket>0,c.units.ballistic>0,Math.min(30,Math.ceil(c.population/40000))]);if(s!==sig){sig=s;build(c);}place();};
   addEventListener('resize',place);
   let last;(function loop(t){requestAnimationFrame(loop);if(wrap.offsetParent&&S){if(S!==last||R.domElement.width<2){last=S;drawCity();}anim.forEach(f=>f(t||0));R.render(scene,cam);}})();
