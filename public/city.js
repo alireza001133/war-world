@@ -33,7 +33,7 @@
   function mover(obj,path,speed,off){anim.push(t=>{const p=((t*speed/1e4+off)%1)*path.length,i=p|0,a=path[i],b=path[(i+1)%path.length],f=p-i;obj.position.set(a[0]+(b[0]-a[0])*f,obj.position.y,a[1]+(b[1]-a[1])*f);obj.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1]);});}
   function build(c){
     scene.remove(world);world=new T.Group();scene.add(world);anim=[];picks=[];
-    box(world,'#52693f',48,1,48,0,-1,0);
+    box(world,'#52693f',76,1,70,0,-1,0);
     for(const v of[-7,7,-21,21]){box(world,'#2b3036',44,.06,2,0,0,v);box(world,'#2b3036',2,.07,44,v,0,0);}
     for(const [k,[x,z]] of Object.entries(PLOTS)){
       const n=c.buildings[k]||0,g=new T.Group();g.position.set(x,0,z);world.add(g);g.userData.k=k;picks.push(g);
@@ -45,12 +45,13 @@
     }
     for(let i=0;i<40;i++){const x=(i*37%43)-21,z=i%2?-23:23;cyl(world,'#5a3d22',.25,.8,.25,x,0,z);ball(world,'#2f6b35',1.3,1.6,1.3,x,.6,z);}
     if(MOD.tent)for(let i=0;i<3;i++){const t=MOD.tent.clone();t.position.set(10+i*3.3,0,16.5);world.add(t);}
+    extras(c);
     const ring=r=>[[-r,-r],[r,-r],[r,r],[-r,r]];
     for(let i=0;i<10;i++){const g=new T.Group();world.add(g);box(g,['#d9534f','#4a90d9','#eee','#e9b85c'][i%4],.7,.4,1.4,0,.2,0);box(g,'#223',.6,.3,.6,0,.6,-.1);mover(g,ring(i%2?7:21),i%2?.9:.45,i/10);}
     const people=Math.min(30,Math.ceil(c.population/40000));
     for(let i=0;i<people;i++){const g=new T.Group();world.add(g);cyl(g,c.riot?'#e46d72':['#fff','#6aa9df','#f0a'][i%3],.25,.55,.25,0,0,0);ball(g,'#e8b98f',.25,.25,.25,0,.55,0);mover(g,ring(i%2?5.8:8.3),.12+(i%5)*.02,i/people);}
     for(let i=0;i<Math.min(6,c.units.tank||0);i++){const g=new T.Group();world.add(g);if(MOD.tank)g.add(MOD.tank.clone());else{box(g,'#4d5a34',1.3,.5,1.9,0,.1,0);box(g,'#5f6e40',.8,.4,.9,0,.6,0);box(g,'#333',.18,.18,1.4,0,.7,1);}mover(g,ring(20.5),.2,i*.035);}
-    for(let i=0;i<Math.min(24,Math.ceil((c.units.soldier||0)/20));i++)cyl(world,'#3f4d2a',.35,.8,.35,11+(i%6)*.9,0,11+(i/6|0)*.9);
+    for(let i=0;i<Math.min(24,Math.ceil((c.units.soldier||0)/20));i++)if(!put('soldier',11+(i%6)*.9,11+(i/6|0)*.9))cyl(world,'#3f4d2a',.35,.8,.35,11+(i%6)*.9,0,11+(i/6|0)*.9);
     for(let i=0;i<Math.min(3,c.units.fighter||0);i++){const g=new T.Group();world.add(g);g.position.y=10+i;if(MOD.jet)g.add(MOD.jet.clone());else{box(g,'#b9c4cf',.5,.4,2.6,0,0,0);box(g,'#8d99a6',3,.1,.8,0,.1,-.2);}mover(g,ring(17),.6,i*.08);}
   }
   const MOD={};
@@ -63,6 +64,25 @@
     L.load('/models/tank.obj',o=>ready('tank',fit(o,2.6,Math.PI/2,new T.MeshLambertMaterial({color:'#6b7a45',side:T.DoubleSide}))),undefined,fail);
     L.load('/models/f15.obj',o=>ready('jet',fit(o,4,0,new T.MeshLambertMaterial({map:new T.TextureLoader().load('/models/f15.jpg'),side:T.DoubleSide}))),undefined,fail);}
   if(T.FBXLoader)new T.FBXLoader().load('/models/tent.fbx',o=>ready('tent',fit(o,3,0,new T.MeshLambertMaterial({color:'#8a8458',side:T.DoubleSide}))),undefined,fail);
+  if(T.OBJLoader){const L=new T.OBJLoader(), tex=new T.TextureLoader().load('/models/pack.png');
+    const skin=new T.MeshLambertMaterial({map:tex,side:T.DoubleSide}), flat=col=>new T.MeshLambertMaterial({color:col,side:T.DoubleSide});
+    [['tower',1.8,skin],['hummer',2,skin],['heli',4,skin],['mortar',1.2,skin],['radio',1.6,skin],['tank2',2.4,skin],['crate',1,skin],['tent2',3,skin],
+     ['base',11,flat('#8d8f68')],['silo',6,flat('#c9ccc4')],['ship',9,flat('#8796a5')],['harpoon',3,flat('#e8ecf0')],['rocket',3,flat('#d9573b')],['soldier',.7,flat('#56653a')]]
+    .forEach(([n,len,mat])=>L.load(`/models/${n}.obj`,o=>{ if(n==='soldier'){o.traverse(m=>m.isMesh&&m.geometry.computeVertexNormals());const b=new T.Box3().setFromObject(o),h=b.max.y-b.min.y;o.traverse(m=>{if(m.isMesh){m.material=mat;}});o.scale.setScalar(1.3/h);o.position.y=-b.min.y*1.3/h;const g=new T.Group();g.add(o);ready(n,g);}else ready(n,fit(o,len,0,mat));},undefined,fail));}
+  function put(name,x,z,turn=0,y=0,parent=world){if(!MOD[name])return null;const o=new T.Group();o.add(MOD[name].clone());o.position.set(x,y,z);o.rotation.y=turn;parent.add(o);return o;}
+  function extras(c){
+    const b=c.buildings;
+    box(world,'#1f5f86',12,.1,68,31,0,0);
+    for(let i=0;i<Math.min(3,c.units.ship||0);i++){const o=put('ship',31,-18+i*18,Math.PI/2);if(o)anim.push(t=>o.position.z=-18+i*18+Math.sin(t/3000+i)*5);}
+    put('base',-31,-8);put('tent2',-31,6);put('tent2',-31,11);put('radio',-27,14);
+    for(const [x,z] of [[-25,-25],[25,-25],[-25,25],[24,25]])put('tower',x,z);
+    for(let i=0;i<4;i++){put('hummer',-12+i*4,28,Math.PI/2);put('crate',8+i*1.5,-26);}
+    if(b.warehouse){put('silo',-6,28);put('silo',7,28);}
+    for(let i=0;i<Math.min(3,c.units.tank||0);i++)put('tank2',14+i*3.5,29);
+    if(b.defense){put('mortar',-4,-17);put('mortar',4,-17);if(c.units.missile)put('harpoon',-3,-11,0,.8);if(c.units.rocket)put('rocket',0,-10.5,0,.8);if(c.units.ballistic)put('rocket',3.5,-11,0,.8);}
+    const h=put('heli',0,-28,0,6);if(h)anim.push(t=>{h.position.set(Math.cos(t/4000)*20,8,Math.sin(t/4000)*20);h.rotation.y=-t/4000;});
+    for(const [k,d] of Object.entries(c.damage||{}))if(d>=60&&PLOTS[k]){const g=picks.find(p=>p.userData.k===k);g.scale.y=.3;for(let i=0;i<8;i++)box(g,'#3b3733',1+i%3,1+i%2,1.2,(i*7%9)-4,0,(i*5%9)-4).rotation.y=i;}
+  }
   const look=new T.Vector3(); let zoom=26, ang=Math.PI/4;
   function place(){const w=wrap.clientWidth||1,h=wrap.clientHeight||1,a=w/h,z=zoom*(a<1?1/Math.sqrt(a):1);
     cam.left=-z*a;cam.right=z*a;cam.top=z;cam.bottom=-z;cam.updateProjectionMatrix();
@@ -74,18 +94,34 @@
   const pts=new Map();let moved=0,pinch=0;const ray=new T.Raycaster(),el=R.domElement;
   el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1)moved=0;pinch=0;};
   el.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;const dx=e.clientX-o[0],dy=e.clientY-o[1];pts.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
-    if(pts.size===2){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom=Math.max(9,Math.min(40,zoom*pinch/d));pinch=d;moved=99;}
-    else{const k=2*zoom/el.clientHeight,u=dx*k,v=dy*k*1.4,cl=q=>Math.max(-20,Math.min(20,q));look.x=cl(look.x+u*Math.sin(ang)-v*Math.cos(ang));look.z=cl(look.z-u*Math.cos(ang)-v*Math.sin(ang));}place();};
+    if(pts.size===2){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch&&zoom>=54&&pinch/d>1.005)return toMap();if(pinch)zoom=Math.max(9,Math.min(55,zoom*pinch/d));pinch=d;moved=99;}
+    else{const k=2*zoom/el.clientHeight,u=dx*k,v=dy*k*1.4,cl=q=>Math.max(-32,Math.min(32,q));look.x=cl(look.x+u*Math.sin(ang)-v*Math.cos(ang));look.z=cl(look.z-u*Math.cos(ang)-v*Math.sin(ang));}place();};
   el.onpointercancel=e=>pts.delete(e.pointerId);
   el.onpointerup=e=>{pts.delete(e.pointerId);if(moved>8)return;const r=el.getBoundingClientRect();
     ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
     let o=ray.intersectObjects(picks,true)[0]?.object;while(o&&!o.userData.k)o=o.parent;
     if(cityMode==='road'){send({t:'road',id:'road-'+Date.now()%100000});cityMode='inspect';return;}
     if(!o){info.style.display='none';return;}
-    const k=o.userData.k,n=S.country.buildings[k]||0;info.style.display='block';
+    const k=o.userData.k,n=(visit||S.country).buildings[k]||0;info.style.display='block';
+    if(visit){info.innerHTML=`<b>${FA[k]}</b> · سطح ${Number(n)} · آسیب ${Math.round(visit.damage[k]||0)}`;return;}
     info.innerHTML=`<b>${FA[k]}</b> · سطح ${Number(n)} ${S.country.damage?.[k]?'🔥 آسیب‌دیده':''}<br><button class="primary">${n?'ارتقا':'ساخت'}</button> <button>بستن</button>`;
     const [go,x]=info.querySelectorAll('button');go.onclick=()=>{send({t:n?'upgrade':'build',k});info.style.display='none';};x.onclick=()=>info.style.display='none';};
-  window.drawCity=()=>{if(!S)return;const c=S.country,s=JSON.stringify([c.buildings,c.damage,c.riot,Math.min(c.units.tank,6),Math.min(c.units.fighter,3),Math.ceil(Math.min(c.units.soldier,480)/20),Math.min(30,Math.ceil(c.population/40000))]);if(s!==sig){sig=s;build(c);}place();};
+  let visit=null;
+  const back=document.createElement('button');back.className='primary';back.style.cssText='position:absolute;top:44px;right:8px;z-index:41;display:none';
+  const home=()=>{visit=null;sig='';back.style.display='none';info.style.display='none';};
+  back.onclick=()=>{home();render();};wrap.append(back);
+  document.addEventListener('click',e=>{if(e.target.closest('[data-tab]'))home();},true);
+  const own=window.renderCityPanel;window.renderCityPanel=()=>visit?panel(`<h2>شهر ${String(visit.name).replace(/[<>&]/g,'')}</h2><p class="muted">فقط ساختمان‌ها و خرابی‌ها دیده می‌شوند.</p>`):own();
+  window.viewCity=cc=>{const got=e=>{let d;try{d=JSON.parse(e.data)}catch{return}if(d.t!=='city')return;ws.removeEventListener('message',got);
+      visit={...d,units:{soldier:0,tank:0,fighter:0,ship:0,missile:0,rocket:0,ballistic:0}};sig='';look.set(0,0,0);back.textContent='↩ شهر خودم';back.style.display='block';tab='city';render();};
+    ws.addEventListener('message',got);send({t:'city',cc});};
+  const resetMap=()=>{svg.node().__zoom=d3.zoomIdentity;mapG.attr('transform',null);};
+  setInterval(()=>{if(!S||tab!=='map')return;const t=d3.zoomTransform(svg.node());if(t.k<7)return;
+    const vb=svg.node().viewBox.baseVal,ll=projection.invert(t.invert([vb.width?vb.width/2:500,vb.height?vb.height/2:280]));
+    const f=ll&&geoFeatures.find(f=>d3.geoContains(f,ll));if(!f)return;const cc=String(f.id).padStart(3,'0');
+    if(!S.world.some(x=>x.code===cc))return;resetMap();if(cc===S.me.cc){home();tab='city';render();}else viewCity(cc);},500);
+  const toMap=()=>{home();resetMap();zoom=26;pts.clear();tab='map';render();};
+  window.drawCity=()=>{if(!S)return;const c=visit||S.country,s=JSON.stringify([visit?.cc,c.buildings,c.damage,c.riot,Math.min(c.units.tank,6),Math.min(c.units.fighter,3),Math.ceil(Math.min(c.units.soldier,480)/20),c.units.ship,c.units.missile>0,c.units.rocket>0,c.units.ballistic>0,Math.min(30,Math.ceil(c.population/40000))]);if(s!==sig){sig=s;build(c);}place();};
   addEventListener('resize',place);
   let last;(function loop(t){requestAnimationFrame(loop);if(wrap.offsetParent&&S){if(S!==last||R.domElement.width<2){last=S;drawCity();}anim.forEach(f=>f(t||0));R.render(scene,cam);}})();
 })();

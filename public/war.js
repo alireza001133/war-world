@@ -5,7 +5,7 @@
   const hud = document.createElement('div');
   hud.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(110px + env(safe-area-inset-top,0px));z-index:30;pointer-events:none;direction:rtl;font-size:12px;color:#fff';
   document.body.appendChild(hud);
-  const NAME = {missile:'موشک',fighter:'جنگنده',bomber:'بمب‌افکن',ship:'ناو',tank:'تانک',soldier:'پیاده‌نظام'};
+  const NAME = {missile:'موشک کروز',rocket:'راکت',ballistic:'بالستیک',fighter:'جنگنده',bomber:'بمب‌افکن',ship:'ناو',tank:'تانک',soldier:'پیاده‌نظام'};
   const SHAPE = {
     missile:'M12 0L6 3H-8L-12 6V-6L-8-3H6Z',
     fighter:'M13 0L2 2L-4 10H-7L-4 2L-9 2L-12 5V-5L-9-2L-4-2L-7-10H-4L2-2Z',
@@ -32,7 +32,7 @@
   }
   function add(f) {
     const a = center(f.from), b = center(f.cc); if (!a || !b) return;
-    const dx=b[0]-a[0], dy=b[1]-a[1], lift = {missile:.45,fighter:.25,bomber:.2,ship:.15}[f.k] || .04;
+    const dx=b[0]-a[0], dy=b[1]-a[1], lift = {missile:.25,rocket:.15,ballistic:.8,fighter:.25,bomber:.2,ship:.15}[f.k] || .04;
     const c = [(a[0]+b[0])/2, Math.max(10, Math.min(a[1],b[1]) - Math.hypot(dx,dy)*lift)];
     g.raise();
     const root = g.append('g');
@@ -40,8 +40,9 @@
       .attr('stroke', f.from===S.me.cc?'#e9b85c':'#e46d72').attr('stroke-dasharray','5 5').attr('vector-effect','non-scaling-stroke');
     const trail = root.append('g');
     const ring = root.append('circle').attr('cx',b[0]).attr('cy',b[1]).attr('fill','none').attr('stroke','#ff4d4f').attr('stroke-width',2).attr('vector-effect','non-scaling-stroke');
-    const icon = f.k==='missile' ? root.append('g') : root.append('path').attr('d',SHAPE[f.k]||SHAPE.soldier).attr('fill','#fff').attr('stroke','#08111d');
-    if (f.k==='missile') icon.append('image').attr('href','/models/bomb.png').attr('x',-16).attr('y',-9).attr('width',32).attr('height',18);
+    const W = {missile:34,rocket:22,ballistic:48,ship:38}[f.k];
+    const icon = W ? root.append('g') : root.append('path').attr('d',SHAPE[f.k]||SHAPE.soldier).attr('fill','#fff').attr('stroke','#08111d');
+    if (W) icon.append('image').attr('href',`/models/${f.k}.png`).attr('x',-W/2).attr('y',-W/4).attr('width',W).attr('height',W/2);
     live.set(f.id, {f, b, root, path, trail, ring, icon, puff:0});
   }
   function frame(t) {
@@ -63,12 +64,13 @@
         o.ring.attr('r', (8 + (t/40)%18)*s).attr('opacity', 1-((t/40)%18)/18);
         if (t-o.puff > 90 && p < 1) { o.puff = t;
           o.trail.append('circle').attr('cx',pt.x).attr('cy',pt.y).attr('r',3*s)
-            .attr('fill', o.f.k==='missile'?'#ff9f43':o.f.k==='ship'?'#8fd3ff':'#c9d4df')
+            .attr('fill', ['missile','rocket','ballistic'].includes(o.f.k)?'#ff9f43':o.f.k==='ship'?'#8fd3ff':'#c9d4df')
             .transition().duration(1100).attr('r',7*s).attr('opacity',0).remove(); }
         const mine = o.f.from===S.me.cc, incoming = o.f.cc===S.me.cc;
         if (mine || incoming) rows.push(`<div style="background:${incoming?'#a3262ccc':'#111f30cc'};border-radius:8px;padding:5px 9px;margin-bottom:4px">${incoming?'⚠️ حمله به کشور تو':'اعزام به '+(countryNames[o.f.cc]||o.f.cc)} · ${NAME[o.f.k]||o.f.k} × ${Number(o.f.n)} · ${Math.max(0,Math.ceil((o.f.at-now)/1000))} ثانیه</div>`);
         if (p >= 1) {
-          boom(o.b[0], o.b[1], s*1.3); done.add(id); o.root.remove(); live.delete(id);
+          boom(o.b[0], o.b[1], s*({rocket:.8,ballistic:2.6}[o.f.k]||1.3));
+          if (o.f.k==='bomber') g.append('image').attr('href','/models/bomb.png').attr('x',o.b[0]-12*s).attr('y',o.b[1]-60*s).attr('width',24*s).attr('height',14*s).transition().duration(700).attr('y',o.b[1]).remove(); done.add(id); o.root.remove(); live.delete(id);
           if (mine || incoming) { navigator.vibrate?.(200); notify('💥 ' + (NAME[o.f.k]||'نیرو') + ' به مقصد رسید'); setTimeout(() => send({t:'sync'}), 1500); }
         }
       }
