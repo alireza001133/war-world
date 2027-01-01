@@ -3,7 +3,7 @@
   if (!window.THREE) return;
   const T = THREE, wrap = document.getElementById('cityWrap');
   const R = new T.WebGLRenderer({antialias:true});
-  R.setPixelRatio(Math.min(devicePixelRatio,1.75)); R.shadowMap.enabled = true;
+  R.setPixelRatio(Math.min(devicePixelRatio,1.75)); R.shadowMap.enabled = false;
   R.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;touch-action:none';
   wrap.prepend(R.domElement); document.getElementById('cityCanvas').style.display = 'none';
   const scene = new T.Scene(); scene.background = new T.Color('#132334');
@@ -34,8 +34,9 @@
   function build(c){
     scene.remove(world);world=new T.Group();scene.add(world);anim=[];picks=[];
     box(world,'#52693f',76,1,70,0,-1,0);
-    for(const v of[-7,7,-21,21]){box(world,'#2b3036',44,.06,2,0,0,v);box(world,'#2b3036',2,.07,44,v,0,0);}
-    for(const [k,[x,z]] of Object.entries(PLOTS)){
+    for(const v of[]){box(world,'#2b3036',44,.06,2,0,0,v);box(world,'#2b3036',2,.07,44,v,0,0);}
+    const cc=Number(visit?.cc||S.me.cc)||0;world.children[0].material=M(['#52693f','#8a7a52','#6e7f86','#7d5f45','#45705a','#93855f'][cc%6]);
+    for(const k of Object.keys(PLOTS)){const at=(c.layout||{})[k]||(visit?PLOTS[k]:null);if(!at)continue;const [x,z]=at;
       const n=c.buildings[k]||0,g=new T.Group();g.position.set(x,0,z);world.add(g);g.userData.k=k;picks.push(g);
       box(g,n?'#8b8d86':'#6d7f52',11,.1,11,0,0,0);
       if(!n)continue;
@@ -74,14 +75,11 @@
     const b=c.buildings;
     box(world,'#1f5f86',12,.1,68,31,0,0);
     for(let i=0;i<Math.min(3,c.units.ship||0);i++){const o=put('ship',31,-18+i*18,Math.PI/2);if(o)anim.push(t=>o.position.z=-18+i*18+Math.sin(t/3000+i)*5);}
-    put('base',-31,-8);put('tent2',-31,6);put('tent2',-31,11);put('radio',-27,14);
-    for(const [x,z] of [[-25,-25],[25,-25],[-25,25],[24,25]])put('tower',x,z);
-    for(let i=0;i<4;i++){put('hummer',-12+i*4,28,Math.PI/2);put('crate',8+i*1.5,-26);}
-    if(b.warehouse){put('silo',-6,28);put('silo',7,28);}
     for(let i=0;i<Math.min(3,c.units.tank||0);i++)put('tank2',14+i*3.5,29);
-    if(b.defense){put('mortar',-4,-17);put('mortar',4,-17);if(c.units.missile)put('harpoon',-3,-11,0,.8);if(c.units.rocket)put('rocket',0,-10.5,0,.8);if(c.units.ballistic)put('rocket',3.5,-11,0,.8);}
-    const h=put('heli',0,-28,0,6);if(h)anim.push(t=>{h.position.set(Math.cos(t/4000)*20,8,Math.sin(t/4000)*20);h.rotation.y=-t/4000;});
-    for(const [k,d] of Object.entries(c.damage||{}))if(d>=60&&PLOTS[k]){const g=picks.find(p=>p.userData.k===k);g.scale.y=.3;for(let i=0;i<8;i++)box(g,'#3b3733',1+i%3,1+i%2,1.2,(i*7%9)-4,0,(i*5%9)-4).rotation.y=i;}
+    const dp=(c.layout||{}).defense||(visit?PLOTS.defense:null);
+    if(b.defense&&dp){const [x,z]=dp;put('mortar',x-4,z-3);put('mortar',x+4,z-3);if(c.units.missile)put('harpoon',x-3,z+3,0,.8);if(c.units.ballistic)put('rocket',x+3,z+3,0,.8);}
+    const h=c.units.fighter?put('heli',0,-28,0,6):null;if(h)anim.push(t=>{h.position.set(Math.cos(t/4000)*20,8,Math.sin(t/4000)*20);h.rotation.y=-t/4000;});
+    for(const [k,d] of Object.entries(c.damage||{}))if(d>=60&&PLOTS[k]){const g=picks.find(p=>p.userData.k===k);if(!g)continue;g.scale.y=.3;for(let i=0;i<8;i++)box(g,'#3b3733',1+i%3,1+i%2,1.2,(i*7%9)-4,0,(i*5%9)-4).rotation.y=i;}
   }
   const look=new T.Vector3(); let zoom=26, ang=Math.PI/4;
   function place(){const w=wrap.clientWidth||1,h=wrap.clientHeight||1,a=w/h,z=zoom*(a<1?1/Math.sqrt(a):1);
@@ -101,9 +99,11 @@
     ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
     let o=ray.intersectObjects(picks,true)[0]?.object;while(o&&!o.userData.k)o=o.parent;
     if(cityMode==='road'){send({t:'road',id:'road-'+Date.now()%100000});cityMode='inspect';return;}
+    if(placing){const p=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());if(p)send({t:'place',k:placing,x:Math.round(p.x),z:Math.round(p.z)});placing=null;info.style.display='none';setTimeout(()=>send({t:'sync'}),600);return;}
     if(!o){info.style.display='none';return;}
     const k=o.userData.k,n=(visit||S.country).buildings[k]||0;info.style.display='block';
-    if(visit){info.innerHTML=`<b>${FA[k]}</b> · سطح ${Number(n)} · آسیب ${Math.round(visit.damage[k]||0)}`;return;}
+    if(visit){info.innerHTML=`<b>${FA[k]}</b> · سطح ${Number(n)} · آسیب ${Math.round(visit.damage[k]||0)}<br>${[['rocket','راکت'],['missile','کروز'],['ballistic','بالستیک'],['bomber','بمب‌افکن']].map(([u,t])=>`<button class="danger" data-u="${u}">${t} (${Number(S.country.units[u])||0})</button>`).join('')}`;
+      info.querySelectorAll('[data-u]').forEach(q=>q.onclick=()=>{if(!(S.country.units[q.dataset.u]>0))return notify('از این نیرو نداری؛ از ارتش بخر');send({t:'attack',cc:visit.cc,k:q.dataset.u,n:1,target:k});info.style.display='none';notify('شلیک شد به '+FA[k]);});return;}
     info.innerHTML=`<b>${FA[k]}</b> · سطح ${Number(n)} ${S.country.damage?.[k]?'🔥 آسیب‌دیده':''}<br><button class="primary">${n?'ارتقا':'ساخت'}</button> <button>بستن</button>`;
     const [go,x]=info.querySelectorAll('button');go.onclick=()=>{send({t:n?'upgrade':'build',k});info.style.display='none';};x.onclick=()=>info.style.display='none';};
   let visit=null;
@@ -121,7 +121,12 @@
     const f=ll&&geoFeatures.find(f=>d3.geoContains(f,ll));if(!f)return;const cc=String(f.id).padStart(3,'0');
     if(!S.world.some(x=>x.code===cc))return;resetMap();if(cc===S.me.cc){home();tab='city';render();}else viewCity(cc);},500);
   const toMap=()=>{home();resetMap();zoom=26;pts.clear();tab='map';render();};
-  window.drawCity=()=>{if(!S)return;const c=visit||S.country,s=JSON.stringify([visit?.cc,c.buildings,c.damage,c.riot,Math.min(c.units.tank,6),Math.min(c.units.fighter,3),Math.ceil(Math.min(c.units.soldier,480)/20),c.units.ship,c.units.missile>0,c.units.rocket>0,c.units.ballistic>0,Math.min(30,Math.ceil(c.population/40000))]);if(s!==sig){sig=s;build(c);}place();};
+  let placing=null;
+  const lay=document.createElement('button');lay.textContent='🧱 چیدن شهر';lay.style.cssText='position:absolute;top:44px;left:8px;z-index:39';wrap.append(lay);
+  lay.onclick=()=>{if(visit||S.guest)return;info.style.display='block';const have=Object.entries(S.country.buildings).filter(([k,n])=>n&&FA[k]);
+    info.innerHTML='ساختمان را انتخاب کن، بعد روی زمین بزن:<br>'+have.map(([k])=>`<button data-k="${k}">${FA[k]}${S.country.layout?.[k]?' ✓':''}</button>`).join('');
+    info.querySelectorAll('[data-k]').forEach(q=>q.onclick=()=>{placing=q.dataset.k;info.textContent='حالا روی زمین خالی بزن: '+FA[placing];});};
+  window.drawCity=()=>{if(!S)return;const c=visit||S.country,s=JSON.stringify([visit?.cc,c.layout,c.buildings,c.damage,c.riot,Math.min(c.units.tank,6),Math.min(c.units.fighter,3),Math.ceil(Math.min(c.units.soldier,480)/20),c.units.ship,c.units.missile>0,c.units.rocket>0,c.units.ballistic>0,Math.min(30,Math.ceil(c.population/40000))]);if(s!==sig){sig=s;build(c);}place();};
   addEventListener('resize',place);
   let last;(function loop(t){requestAnimationFrame(loop);if(wrap.offsetParent&&S){if(S!==last||R.domElement.width<2){last=S;drawCity();}anim.forEach(f=>f(t||0));R.render(scene,cam);}})();
 })();
