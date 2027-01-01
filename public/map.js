@@ -36,7 +36,7 @@ window.seaPath=(cc,pt)=>{const key=cc+':'+pt.map(v=>v.toFixed(1));if(routes.has(
  for(let i=0;i<GW*GH;i++)if(mine[i])for(const j of nb(i))if(!land[j]&&prev[j]===-2){prev[j]=-1;q.push(j);}
  let best=-1,bd=1e9;for(let h=0;h<q.length;h++){const i=q[h],d=Math.hypot((i%GW+.5)*S3-goal[0],((i/GW|0)+.5)*S3-goal[1]);if(d<bd){bd=d;best=i;}for(const j of nb(i))if(!land[j]&&prev[j]===-2){prev[j]=i;q.push(j);}}
  let r=null;if(best>=0){r=[];for(let c=best;c>=0;c=prev[c])r.unshift([(c%GW+.5)*S3,((c/GW|0)+.5)*S3]);if(r.length<2)r.push(r[0]);}routes.set(key,r);return r;};
-const home=document.createElement('button');home.textContent='🎯 کشور من';home.style.cssText='position:fixed;left:30px;top:calc(190px + env(safe-area-inset-top,0px));z-index:31';document.body.appendChild(home);
+const home=document.createElement('button');home.textContent='🎯 کشور من';home.style.cssText='position:absolute;left:10px;bottom:10px;z-index:3;font-size:11px;padding:6px 9px';document.querySelector('.stage').appendChild(home);
 home.onclick=()=>{const c=S&&centers()?.get(S.me.cc);if(!c)return;const z=d3.zoom().on('zoom',e=>mapG.attr('transform',e.transform));svg.call(z.transform,d3.zoomIdentity.translate(500-c[0]*5,280-c[1]*5).scale(5));};
 setInterval(()=>home.style.display=S&&tab==='map'?'':'none',500);
 function seaCard(p){const pt=projection.invert(p);if(!pt||!S||S.guest)return;const u=px(),mineF=(S.fleets||[]).find(f=>{if(f.from!==S.me.cc)return false;const r=window.seaPath(f.from,f.p),q=r?r[r.length-1]:projection(f.p);return Math.hypot(q[0]-p[0],q[1]-p[1])<30*u;}),have=S.country.units.ship||0;

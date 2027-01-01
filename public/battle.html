@@ -1,0 +1,47 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>میدان جنگ</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script><script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<style>*{box-sizing:border-box}body{margin:0;background:#0c1d2c;color:#edf4fb;font:15px Vazirmatn,Tahoma,sans-serif}
+button,input{font:inherit;color:inherit;background:#1c344b;border:1px solid #36546e;border-radius:10px;padding:10px 12px}button.on,.main{background:#e9b85c;color:#142235}
+#lobby{padding:16px;display:flex;flex-direction:column;gap:10px}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.bar{position:fixed;left:8px;right:8px;background:#0a1725e8;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#top{top:8px;font-size:13px}#bot{bottom:calc(8px + env(safe-area-inset-bottom))}#msg{position:fixed;bottom:130px;left:8px;right:8px;text-align:center;pointer-events:none;text-shadow:0 1px 4px #000}[hidden]{display:none!important}</style>
+<div id="lobby"><a href="/" style="color:#e9b85c">برگشت به کشور من</a><h2>میدان جنگ</h2><div id="area"></div></div>
+<div id="game" hidden><canvas id="c"></canvas><div class="bar" id="top"></div><div class="bar" id="bot"><input id="p" type="range" min="5" max="90" value="30" aria-label="درصد نیرو" style="flex:1 1 100%;padding:0"><button data-m="">حمله</button><button data-m="missile">موشک ۱۵۰</button><button data-m="warehouse">شهرک ۲۰۰</button><button data-m="defense">پدافند ۱۵۰</button></div></div><div id="msg"></div>
+<script>
+const $=s=>document.querySelector(s),W=160,H=80,COL=['#2ee6a6','#e5484d','#a970ff','#ff9f43','#4aa8ff','#f36fc0','#d8e04a','#ffffff'],IM={},fa=n=>Math.floor(n).toLocaleString('fa-IR');
+let ws,me,land,S,own=[],mode='',booms=[],z,ox,oy,name='';
+fetch('/map.js').then(r=>r.text()).then(t=>{const s=JSON.parse(t.slice(t.indexOf('{'),t.indexOf('};')+1));for(const k of ['government','warehouse','defense','ship','missile']){IM[k]=new Image;IM[k].src=s[k]}});
+const send=o=>ws?.readyState===1&&ws.send(JSON.stringify(o));
+let mt;const say=m=>{$('#msg').textContent=m;clearTimeout(mt);mt=setTimeout(()=>$('#msg').textContent='',3000)};
+const el=(tag,text,fn,cls)=>{const e=document.createElement(tag);e.textContent=text;if(fn)e.onclick=fn;if(cls)e.className=cls;return e};
+function enter(){$('#area').replaceChildren();const i=el('input','');i.placeholder='اسم تو';$('#area').append(i,el('button','ورود',()=>{name=i.value;ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/bws');ws.onopen=()=>send({t:'hello',name});ws.onmessage=e=>on(JSON.parse(e.data));ws.onclose=()=>{say('اتصال قطع شد');$('#game').hidden=true;$('#lobby').hidden=false;enter()}},'main'))}
+const col=()=>{const a=$('#area');a.replaceChildren();a.style.cssText='display:flex;flex-direction:column;gap:8px';return a};
+async function worldMask(){const w=await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json'),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),pr=d3.geoEquirectangular().fitExtent([[0,0],[W,H*1.15]],{type:'Sphere'});d3.geoPath(pr,x)(topojson.feature(w,w.objects.land));x.fill();const d=x.getImageData(0,0,W,H).data;return Array.from({length:W*H},(_,i)=>d[i*4+3]>110?'1':'0').join('')}
+function on(d){
+ if(d.t==='msg')say(d.m);
+ if(d.t==='rooms'){const a=col();a.append(el('button','ساخت دوئل (۲ نفر، ۱۰ دقیقه)',()=>send({t:'create',size:2}),'main'),el('button','ساخت اتاق (۸ نفر، ۲۰ دقیقه)',()=>send({t:'create',size:8}),'main'),el('h3','اتاق‌های باز'));if(!d.l.length)a.append(el('div','هنوز اتاقی نیست. اولی را بساز.'));for(const r of d.l){const b=el('button',`${r.name} (${fa(r.n)}/${fa(r.size)})${r.live?' در حال جنگ':''}`,()=>send({t:'join',id:r.id}));b.disabled=r.live||r.n>=r.size;a.append(b)}}
+ if(d.t==='room'){const a=col();a.append(el('h3','منتظر بازیکن‌ها'),...d.names.map(n=>el('div',n)));if(d.host){const l=el('label',' پر کردن جای خالی با ربات'),c=el('input','');c.type='checkbox';c.checked=true;l.prepend(c);a.append(l,el('button','شروع جنگ',async()=>send({t:'start',map:await worldMask(),bots:c.checked}),'main'))}else a.append(el('div','سازندهٔ اتاق بازی را شروع می‌کند.'));a.append(el('button','خروج',()=>send({t:'leave'})))}
+ if(d.t==='start'){me=d.me;land=d.map;S=null;$('#lobby').hidden=true;$('#game').hidden=false;size()}
+ if(d.t==='s'){const first=!S;S=d;own=[];for(let i=0;i<d.own.length;i+=2)for(let j=0;j<d.own[i+1];j++)own.push(d.own[i]);for(const[i,s]of d.x)booms.push({i,s,a:1});const p=d.pl[me];
+  if(first){z=7;const c=own.indexOf(me);ox=innerWidth/2-(c%W)*z;oy=innerHeight/2-(c/W|0)*z}
+  $('#top').replaceChildren(el('span','نیرو '+fa(p[1])),el('span','طلا '+fa(p[2])),el('span','زمین '+fa(p[3]/d.land*100)+'٪'),el('span',fa(d.left/60)+':'+fa(d.left%60).padStart(2,'۰')));
+  if(d.over){say('برنده: '+d.over);$('#top').append(el('button','برگشت به اتاق‌ها',()=>{$('#game').hidden=true;$('#lobby').hidden=false;send({t:'hello',name})},'main'))}}
+}
+const cv=$('#c'),g=cv.getContext('2d');function size(){cv.width=innerWidth;cv.height=innerHeight}onresize=size;
+const X=i=>ox+(i%W+.5)*z,Y=i=>oy+((i/W|0)+.5)*z,img=(k,x,y,s)=>IM[k]?.complete&&g.drawImage(IM[k],x-s/2,y-s/2,s,s);
+function draw(){requestAnimationFrame(draw);if(!S)return;g.fillStyle='#12324a';g.fillRect(0,0,cv.width,cv.height);
+ for(let i=0;i<W*H;i++)if(land[i]==='1'){const k=own[i];g.fillStyle=k<0?'#b9ae88':COL[k];g.fillRect(ox+(i%W)*z,oy+(i/W|0)*z,z+.6,z+.6)}
+ for(const[t,i]of S.b)if(own[i]>=0)img(t,X(i),Y(i),Math.max(18,z*3.5));
+ for(const[i,k]of S.sh){g.fillStyle=COL[k];g.beginPath();g.arc(X(i),Y(i)+7,6,0,7);g.fill();img('ship',X(i),Y(i),Math.max(26,z*4))}
+ for(const m of S.m){const x=X(m.a)+(X(m.b)-X(m.a))*m.k,y=Y(m.a)+(Y(m.b)-Y(m.a))*m.k-Math.sin(m.k*3.14)*80;img('missile',x,y,32)}
+ for(const b of booms){b.a-=.03;g.fillStyle=`rgba(255,140,50,${Math.max(0,b.a)})`;g.beginPath();g.arc(X(b.i),Y(b.i),(1-b.a)*b.s*z*2,0,7);g.fill()}booms=booms.filter(b=>b.a>0);
+ g.textAlign='center';g.font='bold 12px Tahoma';g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=3;S.pl.forEach((p,k)=>{if(!p[3])return;const c=own.indexOf(k);const t=(k===me?'تو: ':'')+p[0]+' '+fa(p[1]);g.strokeText(t,X(c),Y(c)-4);g.fillText(t,X(c),Y(c)-4)})}
+draw();
+const pts=new Map;let moved=0;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,e);moved=pts.size>1?99:0};
+cv.onpointermove=e=>{const a=pts.get(e.pointerId);if(!a)return;const b=[...pts.values()].find(v=>v.pointerId!==e.pointerId);if(b){const k=Math.hypot(e.clientX-b.clientX,e.clientY-b.clientY)/(Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1),n=Math.max(2,Math.min(30,z*k)),mx=(e.clientX+b.clientX)/2,my=(e.clientY+b.clientY)/2;ox=mx-(mx-ox)*n/z;oy=my-(my-oy)*n/z;z=n}else{ox+=e.clientX-a.clientX;oy+=e.clientY-a.clientY;moved+=Math.abs(e.clientX-a.clientX)+Math.abs(e.clientY-a.clientY)}pts.set(e.pointerId,e)};
+cv.onpointerup=e=>{pts.delete(e.pointerId);if(pts.size||moved>10)return;const x=Math.floor((e.clientX-ox)/z),y=Math.floor((e.clientY-oy)/z);if(x<0||y<0||x>=W||y>=H)return;const i=x+y*W;send(mode==='missile'?{t:'missile',i}:mode?{t:'build',b:mode,i}:{t:'tap',i,share:$('#p').value/100})};
+cv.onpointercancel=e=>pts.delete(e.pointerId);
+for(const b of document.querySelectorAll('[data-m]')){if(!b.dataset.m)b.className='on';b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.className=x===b?'on':'')}}
+enter();
+</script>
