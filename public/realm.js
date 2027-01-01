@@ -28,3 +28,85 @@ function people(){
 const oldRender=render;render=function(){if(S&&tab==='people'){setActive();switchStage();people()}else{dirty=false;oldRender()}};
 const oldPaint=paintMap;paintMap=function(){oldPaint();if(!S)return;mapG.selectAll('path.country').style('fill',d=>{const v=S.world.find(x=>x.code===String(d.id).padStart(3,'0'));return v?.ruler?(v.ruler===S.me.cc?'#1f7a5f':'#7a3b6b'):null})};
 })();
+
+(()=>{
+const N={government:'دولت',factory:'کارخانه',farm:'مزرعه',rig:'نفت',mine:'معدن',warehouse:'انبار',power:'نیروگاه',defense:'پدافند',port:'بندر',silo:'سیلو'};
+const I={government:'🏛',factory:'🏭',farm:'🌾',rig:'🛢',mine:'⛏',warehouse:'📦',power:'⚡',defense:'🛡',port:'⚓',silo:'🚀'};
+const W={rocket:'راکت',missile:'کروز',ballistic:'بالستیک',fighter:'جنگنده',bomber:'بمب‌افکن'};
+const g=mapG.append('g'),box=(css)=>{const e=document.createElement('div');e.style.cssText='position:fixed;z-index:46;direction:rtl;color:#fff;background:#111f30f2;border-radius:10px;padding:6px;'+css;document.body.appendChild(e);return e};
+const bar=box('left:6px;right:6px;top:calc(100px + env(safe-area-inset-top,0px));display:flex;gap:6px;overflow-x:auto;white-space:nowrap'),card=box('left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom,0px));display:none');
+let mode=null;
+const btn=(el,text,fn)=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;el.appendChild(b)};
+const open=(title,list)=>{card.replaceChildren(Object.assign(document.createElement('div'),{textContent:title}));list.forEach(a=>btn(card,...a));btn(card,'✕',()=>card.style.display='none');card.style.display='block'};
+const feat=code=>geoFeatures.find(f=>String(f.id).padStart(3,'0')===code);
+const say=(o,m)=>{send(o);mode=null;card.style.display='none';if(m)notify(m)};
+btn(bar,'📍 کشور من',()=>{const f=feat(S.me.cc);if(!f)return;const [[a,b],[c,d]]=geoPath.bounds(f),k=Math.min(30,.8/Math.max((c-a)/1000,(d-b)/560));svg.call(d3.zoom().scaleExtent([1,30]).on('zoom',e=>{mapG.attr('transform',e.transform);draw()}).transform,d3.zoomIdentity.translate(500-k*(a+c)/2,280-k*(b+d)/2).scale(k));tab='map';render()});
+btn(bar,'🏗 ساخت',()=>open('چه چیزی؟',Object.keys(N).map(k=>[I[k]+N[k],()=>{mode={t:'site_new',k};card.style.display='none';notify('روی خاک خودت بزن')}])));
+btn(bar,'🛣 جاده',()=>{mode={t:'road2'};notify('نقطه‌ی شروع را بزن')});
+svg.node().addEventListener('click',e=>{if(!mode||!S)return;e.stopPropagation();e.preventDefault();
+  const p=projection.invert(d3.pointer(e,mapG.node())),f=feat(S.me.cc);if(!p||!f||!d3.geoContains(f,p))return notify('فقط داخل کشور خودت');
+  if(mode.t==='road2'){if(!mode.a){mode.a=p;return notify('نقطه‌ی پایان را بزن')}return say({t:'road2',a:mode.a,b:p},'جاده ساخته شد')}
+  say({...mode,p})},true);
+function tap(c,x,mine){
+  const title=`${I[x.k]} ${N[x.k]} · سطح ${x.l}`;
+  if(mine)return open(title,[['ارتقا',()=>say({t:'site_up',id:x.id})],['جابه‌جایی',()=>{mode={t:'site_move',id:x.id};card.style.display='none';notify('جای جدید را بزن')}]]);
+  open(title,Object.entries(W).map(([k,n])=>[`${n} (${S.country.units[k]||0})`,()=>{const q=Number(prompt('چند تا؟',x.l));if(q>0)say({t:'attack',cc:c.code,k,n:q,site:x.id},'عملیات آغاز شد')}]));
+}
+function draw(){
+  g.selectAll('*').remove();if(!S)return;g.raise();const u=1/d3.zoomTransform(svg.node()).k;
+  const text=(p,s,size,fn)=>{const t=g.append('text').attr('x',p[0]).attr('y',p[1]).attr('text-anchor','middle').attr('font-size',size*u).attr('fill','#fff').attr('stroke','#000').attr('stroke-width',2*u).attr('paint-order','stroke').text(s);if(fn)t.style('cursor','pointer').on('click',e=>{if(mode)return;e.stopPropagation();fn()})};
+  for(const c of S.world){const f=feat(c.code);if(!f)continue;const mine=c.code===S.me.cc,mid=geoPath.centroid(f);
+    if(c.satisfaction<45&&(mine||!c.bot))text([mid[0],mid[1]-14*u],c.satisfaction<18?'🔥':c.satisfaction<30?'✊':'🟡',22,mine?()=>open('اعتراض مردم',[['گفت‌وگو (۱۵۰ طلا)',()=>say({t:'calm',how:'talk'})],['سرکوب (۵ سرباز، بعداً بدتر)',()=>say({t:'calm',how:'force'})],['تغییر قیمت‌ها',()=>{tab='people';render()}]]):null);
+    if(!mine&&c.code!==selected)continue;
+    for(const l of c.lines||[]){const a=projection(l[0]),b=projection(l[1]);g.append('line').attr('x1',a[0]).attr('y1',a[1]).attr('x2',b[0]).attr('y2',b[1]).attr('stroke','#e9d08a').attr('stroke-width',2*u)}
+    (c.sites||[]).forEach((x,i)=>{const p=x.p?projection(x.p):[mid[0]+(i%4-1.5)*30*u,mid[1]+Math.floor(i/4)*30*u];
+      if(x.k==='defense'&&x.p&&mine){const edge=projection([x.p[0],x.p[1]+2+x.l*.3]);g.append('circle').attr('cx',p[0]).attr('cy',p[1]).attr('r',Math.hypot(edge[0]-p[0],edge[1]-p[1])).attr('fill','#4aa8ff22').attr('stroke','#4aa8ff').attr('stroke-width',u).style('pointer-events','none')}
+      text(p,I[x.k]+x.l,16,()=>tap(c,x,mine))});
+  }
+}
+const spark=(name,v)=>{if(v.length<2)return `<div>${name}: هنوز داده کم است</div>`;const lo=Math.min(...v),r=Math.max(...v)-lo||1;return `<div>${name}: ${fmt(v[v.length-1])}<svg viewBox="0 0 100 30" style="width:100%;height:40px" preserveAspectRatio="none"><polyline fill="none" stroke="#2ee6a6" stroke-width="1.5" points="${v.map((y,i)=>`${i*100/(v.length-1)},${28-(y-lo)/r*26}`).join(' ')}"/></svg></div>`};
+const old=render;render=function(){if(tab==='city')tab='map';old();if(!S)return;
+  document.querySelector('[data-tab="city"]')?.remove();bar.style.display=tab==='map'?'flex':'none';if(tab!=='map')card.style.display='none';
+  if(tab==='people'&&!document.querySelector('#charts')){const h=S.country.hist||[];document.querySelector('#panel').insertAdjacentHTML('beforeend','<div id="charts"><h3>نمودارها</h3>'+['رضایت','جمعیت','خزانه','قیمت بنزین','مقاومت'].map((n,i)=>spark(n,h.map(r=>r[i]))).join('')+'</div>')}
+  draw()};
+})();
+
+(()=>{
+let seen=new Set(),ac;
+addEventListener('pointerdown',()=>{ac||=new AudioContext()},{once:true});
+const siren=()=>{if(!ac)return;const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime;v.gain.value=.15;o.connect(v).connect(ac.destination);for(let i=0;i<4;i++){o.frequency.setValueAtTime(500,t+i*.6);o.frequency.linearRampToValueAtTime(950,t+i*.6+.4)}o.start(t);o.stop(t+2.4)};
+const old=render;render=function(){old();if(!S)return;
+  for(const f of S.flights)if(f.cc===S.me.cc&&!f.ret&&f.from!==S.me.cc&&!seen.has(f.id)){seen.add(f.id);siren();notify('🚨 حمله در راه است!')}
+  mapG.selectAll('g.prov').remove();
+  for(const c of S.world){const steps=Math.max(0,...Object.values(c.captured||{}))/25,f=geoFeatures.find(x=>String(x.id).padStart(3,'0')===c.code);if(!steps||!f)continue;
+    const [[a,b],[x,y]]=geoPath.bounds(f),w=(x-a)/2,h=(y-b)/2,g=mapG.insert('g','g').attr('class','prov').style('pointer-events','none');
+    g.append('clipPath').attr('id','cp'+c.code).append('path').attr('d',geoPath(f));
+    for(let i=0;i<4;i++)g.append('rect').attr('clip-path',`url(#cp${c.code})`).attr('x',a+(i%2)*w).attr('y',b+(i>>1)*h).attr('width',w).attr('height',h).attr('fill',i<steps?'#d0455a99':'none').attr('stroke','#fff6').attr('vector-effect','non-scaling-stroke');
+    g.raise()}
+  if(tab==='map'&&!document.querySelector('#extra')){
+    const me=S.country,have=k=>(me.sites||[]).some(s=>s.k===k&&s.p);
+    const steps=[['یک ساختمان را روی نقشه بچین',(me.sites||[]).some(s=>s.p)],['پدافند را جاگذاری کن',have('defense')],['سیلو موشک بساز',!!me.buildings.silo],['بندر بساز تا تجارت شروع شود',!!me.buildings.port]];
+    const top=S.world.filter(c=>!c.bot).sort((a,b)=>b.score-a.score).slice(0,10);
+    document.querySelector('#panel').insertAdjacentHTML('beforeend','<div id="extra">'+(steps.every(s=>s[1])?'':'<h3>شروع کار</h3>'+steps.map(s=>`<div>${s[1]?'✅':'⬜'} ${s[0]}</div>`).join(''))+`<h3>رتبه‌بندی · فصل ${fmt(S.season.number)}</h3>`+top.map((c,i)=>`<div>${fmt(i+1)}. ${esc(c.name)} — ${fmt(c.score)}</div>`).join('')+'</div>')}
+};
+})();
+
+(()=>{
+let ac;const ctx=()=>{ac||=new AudioContext();ac.resume();return ac};addEventListener('pointerdown',ctx);
+const noise=(dur,from,to,vol)=>{if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*dur,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime;s.buffer=b;f.type='lowpass';f.frequency.setValueAtTime(from,t);f.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(.01,t);g.gain.linearRampToValueAtTime(vol,t+.05);g.gain.exponentialRampToValueAtTime(.01,t+dur);s.connect(f).connect(g).connect(ac.destination);s.start()};
+const beep=(hz,at)=>{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=hz;g.gain.value=.1;o.connect(g).connect(ac.destination);o.start(ac.currentTime+at);o.stop(ac.currentTime+at+.12)};
+let last={};window.sfx=k=>{const t=Date.now();if(t-(last[k]||0)<400)return;last[k]=t;if(k==='boom')noise(1.4,900,40,.8);else if(k==='jet')noise(2.5,3000,200,.35);else{beep(440,0);beep(660,.13)}};
+const oldSend=send;send=o=>{if(['site_new','site_up','build','upgrade','research'].includes(o.t))sfx('build');oldSend(o)};
+const b=document.createElement('button');b.dataset.tab='more';b.textContent='🧪 علم و صلح';b.onclick=()=>{tab='more';render()};document.querySelector('#nav').prepend(b);
+const btn=(text,o)=>`<button onclick='send(${JSON.stringify(o)})'>${text}</button>`;
+window.revenge=cc=>{selected=cc;tab='map';render()};
+const old=render;render=function(){old();if(!S||tab!=='more'||document.activeElement?.closest?.('#panel select,#panel input'))return;
+  const me=S.country,others=S.world.filter(c=>c.code!==S.me.cc),cur=document.querySelector('#to')?.value||(selected!==S.me.cc?selected:others[0]?.code);
+  panel(`<h3>جایزه‌ی روزانه</h3>${btn('دریافت (روز پشت‌سرهم: '+(me.streak||0)+')',{t:'daily'})}
+  <h3>تحقیقات</h3>${[['missile','موشک قوی‌تر'],['defense','پدافند دقیق‌تر'],['jet','جنگنده‌ی مقاوم‌تر']].map(([k,n])=>btn(`${n} · سطح ${me.tech?.[k]||0} (${500*((me.tech?.[k]||0)+1)} طلا)`,{t:'research',k})).join(' ')}
+  <h3>دیپلماسی</h3><select id="to" class="field">${others.map(c=>`<option value="${c.code}" ${c.code===cur?'selected':''}>${esc(c.name)}</option>`).join('')}</select><input id="amt" class="field" type="number" min="0" value="200" placeholder="مقدار">
+  <div id="dip"></div>${(me.offers||[]).map(o=>`<p>${esc(o.name)}: ${o.kind==='peace'?'آتش‌بس':'تجارت'} + ${fmt(o.gold)} طلا ${btn('قبول',{t:'answer',cc:o.from,yes:true})} ${btn('رد',{t:'answer',cc:o.from})}</p>`).join('')}
+  <h3>گزارش نبرد</h3>${(me.reports||[]).map(r=>`<p>${r.inc?'🔴 حمله از':'🟢 حمله به'} ${esc(r.name)}: ${esc(r.text)} ${r.inc?`<button onclick="revenge('${r.vs}')">تلافی</button>`:''}</p>`).join('')||'هنوز نبردی نبوده'}`);
+  [['پیشنهاد آتش‌بس','offer','peace'],['قرارداد تجاری','offer','trade'],['ارسال طلا','aid','gold'],['ارسال سرباز','aid','soldier'],['جاسوسی (۱۸۰ طلا، ۲۵ نفت)','spy']].forEach(([n,t,k])=>{const e=document.createElement('button');e.textContent=n;e.onclick=()=>send({t,k,cc:document.querySelector('#to').value,n:+document.querySelector('#amt').value});document.querySelector('#dip').appendChild(e)});
+};
+})();

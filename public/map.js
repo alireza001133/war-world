@@ -66,7 +66,7 @@ function draw(){const C=centers();if(!S||!C||tab==='city'){card.style.display='n
  vis.sort((a,b)=>(b.cc===own)-(a.cc===own)||b.w-a.w).forEach(v=>{const cc=v.cc,mine=cc===own,w=S.world.find(x=>x.code===cc);if(!w)return;const b=(mine?S.country.buildings:w.b)||{},d=(mine?S.country.damage:w.d)||{},full=focus?.cc===cc;
   for(const h of (mine?S.country.craters:w.cr)||[]){const q=projection(h.p);g.append('circle').attr('cx',q[0]).attr('cy',q[1]).attr('r',(3+h.s*2)*u).attr('fill','#1b1410').attr('stroke','#ff7a1a').attr('stroke-width',1.5*u).style('pointer-events','none');}
   if(!full){if(v.w<60&&!mine)return;if(placed.some(q=>Math.hypot(q[0]-v.c[0],q[1]-v.c[1])<(focus&&q===focus.c?110:55)*u))return;placed.push(v.c);}
-  for(const k of full?Object.keys(POS):['government']){if(!b[k])continue;const p=full?bpos(cc,k):v.c,dm=d[k]||0;
+  for(const k of []){if(!b[k])continue;const p=full?bpos(cc,k):v.c,dm=d[k]||0;
    const e=img(p,k,full?34:24).style('cursor','pointer').on('click',ev=>{ev.stopPropagation();show(cc,k);});
    if(dm>=60)e.style('filter','grayscale(1) brightness(.35)');
    if(dm>0)g.append('circle').attr('cx',p[0]).attr('cy',p[1]-12*u).attr('r',6*u).attr('fill','#ff7a1a').style('pointer-events','none').append('animate').attr('attributeName','opacity').attr('values','1;.2;1').attr('dur','.8s').attr('repeatCount','indefinite');}});}

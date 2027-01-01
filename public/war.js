@@ -31,6 +31,7 @@
     setTimeout(() => e.remove(), 1300);
   }
   function add(f) {
+    if (['fighter','bomber'].includes(f.k) && (f.from===S.me.cc || f.cc===S.me.cc)) window.sfx?.('jet');
     let a = center(f.from), b = f.back && projection(f.back); if (f.ret && b) { const t = a; a = b; b = center(f.cc); } else b = (f.pt && projection(f.pt)) || (f.tk && window.bpos?.(f.cc, f.tk)) || center(f.cc); if (!a || !b) return;
     const route = f.k === 'ship' && window.seaPath?.(f.from, f.pt || d3.geoNaturalEarth1 && projection.invert(b));
     if (f.k === 'ship' && !route) return;
@@ -45,7 +46,7 @@
     const trail = root.append('g');
     const ring = root.append('circle').attr('cx',b[0]).attr('cy',b[1]).attr('fill','none').attr('stroke','#ff4d4f').attr('stroke-width',2).attr('vector-effect','non-scaling-stroke');
     const icon = root.append('g');
-    icon.append('image').attr('href', window.SPR?.[f.k] || window.SPR?.soldier).attr('x',-18).attr('y',-18).attr('width',36).attr('height',36).attr('transform',`rotate(${{missile:-150,fighter:-145,bomber:-145,rocket:-30,ballistic:-30}[f.k]||0})`);
+    icon.append('image').attr('href', window.SPR?.[f.k] || window.SPR?.soldier).attr('x',-18).attr('y',-18).attr('width',36).attr('height',36).attr('transform',`rotate(${{missile:-150,fighter:-145,bomber:-145,rocket:150,ballistic:150}[f.k]||0})`);
     live.set(f.id, {f, b, root, path, trail, ring, icon, puff:0});
   }
   function frame(t) {
@@ -74,7 +75,7 @@
         if (p >= 1 && o.f.ret) { done.add(id); o.root.remove(); live.delete(id); continue; }
         if (p >= 1) {
           if (['fighter','bomber'].includes(o.f.k)) for (let i=1;i<6;i++) setTimeout(() => boom(o.b[0]+(Math.random()-.5)*30*s, o.b[1]+(Math.random()-.5)*20*s, s*.7), i*180);
-          boom(o.b[0], o.b[1], s*({rocket:.8,ballistic:2.6}[o.f.k]||1.3));
+          window.sfx?.('boom'); boom(o.b[0], o.b[1], s*({rocket:.8,ballistic:2.6}[o.f.k]||1.3));
           if (o.f.k==='bomber') g.append('image').attr('href','/models/bomb.png').attr('x',o.b[0]-12*s).attr('y',o.b[1]-60*s).attr('width',24*s).attr('height',14*s).transition().duration(700).attr('y',o.b[1]).remove(); done.add(id); o.root.remove(); live.delete(id);
           if (mine || incoming) { navigator.vibrate?.(200); notify('💥 ' + (NAME[o.f.k]||'نیرو') + ' به مقصد رسید'); setTimeout(() => send({t:'sync'}), 1500); }
         }
