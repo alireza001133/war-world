@@ -31,7 +31,7 @@
     setTimeout(() => e.remove(), 1300);
   }
   function add(f) {
-    const a = center(f.from), b = (f.tk && window.bpos?.(f.cc, f.tk)) || center(f.cc); if (!a || !b) return;
+    const a = center(f.from), b = (f.pt && projection(f.pt)) || (f.tk && window.bpos?.(f.cc, f.tk)) || center(f.cc); if (!a || !b) return;
     const dx=b[0]-a[0], dy=b[1]-a[1], lift = {missile:.25,rocket:.15,ballistic:.8,fighter:.25,bomber:.2,ship:.15}[f.k] || .04;
     const c = [(a[0]+b[0])/2, Math.max(10, Math.min(a[1],b[1]) - Math.hypot(dx,dy)*lift)];
     g.raise();
